@@ -1,0 +1,128 @@
+# Plan: Deadswitch Combat Random Operation Generator
+
+## Goal
+
+Generate random co-op Operations for Deadswitch Combat, in the spirit of the Door Kickers random ops generator. Random maps are a later stretch goal.
+
+The output is a `.json` file in the modern editor format (see [FORMAT.md](FORMAT.md) §1.1). The user loads it with the in-game editor's Load File. **We never write into the game folder.**
+
+## Stack decision: TypeScript, with a Node CLI and a single-file HTML UI
+
+The JSON itself is simple. Three parts justify a typed codebase with a visual preview:
+1. **Placement.** Spawns, enemies and pickups must sit on real floors. That means extracting walkable segments from hundreds of collision rectangles, and you debug it by looking at it.
+2. **Trigger composition.** Objectives compile into numeric-enum triggers with `{template}` expressions and cross-references between triggers, objects, objectives and vars. Typed builders with named enums keep this sane.
+3. **Random geometry** (M4 and M5) needs a canvas preview.
+
+The pattern follows `Arma3OpGenerators`:
+- a pure generator core
+- a build script that snapshots game data into generated catalog files
+- a smoke test
+- a single HTML page for the UI
+
+It borrows seeded split RNG streams and validation invariants from `HammerwatchAERogueLikeDungeonGenerator`. Electron is skipped because there is no need to package a desktop app.
+
+## Layout
+
+```
+src/
+  core/        rng.ts (seeded, split streams per subsystem), ids.ts (unique 4-char ids), types.ts
+  catalog/     weapons.generated.ts, maps.generated.ts (snapshots from scripts/scan-game.mjs)
+               weapons.curated.ts (category/tier/role tables, hand-tuned)
+               factions.ts, avatars.ts, attachments.ts
+  map/         loadStockMap.ts     deep-copy a stock map
+               floors.ts           walkable segments from shapes (top edges, platforms, ladders)
+               zones.ts            indoor/outdoor (layer-7 wall), height levels, rooms
+               placement.ts        sample points on floors with spacing and exclusion rules
+  ops/         triggers.ts         typed builders: Ev.Killed({team:1}), Act.EndMatch(win), Act.AddObjective(...)
+               objectives/         elimination.ts, hostage.ts, vip.ts, sabotage.ts, intel.ts, defend.ts, survival.ts
+               modifiers.ts        night, weather, FOW, time limit, reinforcements...
+               loadout.ts, enemies.ts, pickups.ts
+  validate.ts  invariants (see Verification)
+  generate.ts  generateOperation(params, seed) → envelope object  (pure, no I/O)
+cli/gen.ts     npx tsx cli/gen.ts --map map_warehouse --mission hostage --difficulty 3 --seed 123 --out out/
+web/index.html params form, Generate, canvas preview (shapes, floors, spawns, enemies, pickups), download
+scripts/       scan-game.mjs (reads the game folder → catalog/*.generated.ts), smoke.mjs
+tests/         vitest
+docs/          FORMAT.md, IDEAS.md, PLAN.md, OPEN_QUESTIONS.md
+```
+
+The game path is configurable through the `DSC_GAME_DIR` environment variable, defaulting to `D:\Program Files (x86)\Steam\steamapps\common\Deadswitch Combat`. Only `scripts/scan-game.mjs` reads it. The generator itself runs on the generated snapshots, so the web UI works without file access.
+
+## Generator flow
+
+1. **Map.** Choose a stock map (M1), stitched chunks (M4) or a procedural map (M5). Deep-copy it.
+2. **Analyse.** Extract floors, then classify them into zones and height levels.
+3. **Mission.** Pick a template. It chooses the objective sites, such as far from spawn or indoors.
+4. **Place.**
+   - player spawn (`player.position = teamSpawns[0]`)
+   - objective objects
+   - enemies: guards, patrols, roamers and snipers
+   - pickups and cover
+5. **Kit.**
+   - player loadout by role
+   - enemy kits by faction and difficulty
+   - crate contents
+6. **Script.** The template and modifiers emit triggers through the typed builders.
+7. **Validate.** Check every invariant. Fail loudly with the seed.
+8. **Emit.**
+   - envelope with `gameVersion` and `date`
+   - `type:"operation"`, `gameModeID:"mission"`
+   - the seed and parameters recorded in `description`
+
+## Milestones
+
+### M0: Discovery and docs (done)
+FORMAT.md, IDEAS.md, PLAN.md and OPEN_QUESTIONS.md.
+
+### M1: Minimum playable operation
+- Scaffold: `package.json`, `tsconfig`, vitest, tsx.
+- `scan-game.mjs` writes the weapon ID list and the stock maps' metadata and objects.
+- Load map_warehouse and extract floors.
+- Place the player spawn, 8–15 enemies (`team:1`, `bBot`, faction kits), 2–4 pickups and 1 weapon crate.
+- Elimination triggers: start message, kill counter, win.
+- **Done when:** a generated op loads in the editor and plays to a win. A golden test parses `op_power_outage` with our types.
+
+### M2: Mission templates and modifiers
+- Missions: Hostage, VIP Assassination, VIP Escort, Sabotage, Intel + Exfil, Defend, Survival.
+- Modifiers: night, weather, FOW, time limit, reinforcements, scavenger.
+- Difficulty expressions (`{game.difficulty}`) on health, count and quota.
+- Every stock map gets a suitability profile: size, indoor ratio, verticality.
+
+### M3: Web UI
+- Single-file `web/index.html` with a parameter form and a seed.
+- Canvas preview with toggles for layers: collision, floors, zones, actors, pickups and objective markers.
+- Download the `.json`.
+- "Re-roll part" buttons.
+
+### M4: Stitched maps
+- Chunk catalog (art strip, edge heights, contents), assembled within the same map family.
+- Mirroring, clipping shapes at strip edges, re-generating IDs.
+- PvP anchors (`flags`, `bombs`) regenerated so they still validate.
+
+### M5: Procedural maps
+- Study and diff the editor's "Generate Map" output.
+- Visible textured geometry built from blocks, plus props, lights and backgrounds per theme.
+- Movement constraints from measured values.
+
+## Verification
+
+**Automated:** `npm run typecheck && npm test`. The tests check these invariants:
+- Object IDs and trigger IDs are unique.
+- Every cross-reference resolves: `interactTriggerId`, `playerCollideTriggerId`, `killedTriggerId`, action 41/46 IDs, `targetId` and action 22/23/24 object IDs, objective IDs from 15/27 to 15/28, and every var read with `{vars.X}` is set somewhere.
+- `player.position` deep-equals `map.teamSpawns[0]`.
+- Every placed actor and pickup sits on an extracted floor segment, within tolerance, and inside `bounds`.
+- Every `weaponId` and inventory `id` is in the catalog snapshot.
+- Every mission template has at least one win path and the expected loss paths.
+- The required map top-level keys are present, with `flags` and `bombs` at their fixed array lengths.
+- Golden test: stock format-B ops parse through our types without loss.
+
+**Smoke:** `node scripts/smoke.mjs` generates 50 seeds × every mission × several maps with zero validation errors.
+
+**Manual, per milestone:**
+1. Load the output in the in-game editor and check that it opens.
+2. Play it:
+   - the objective text and waypoint appear
+   - enemies engage
+   - pickups are reachable
+   - the win fires
+   - each loss path fires: kill the hostage, let the timer run out, and so on.

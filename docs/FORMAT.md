@@ -1,0 +1,507 @@
+# Deadswitch Combat: Operation and Map JSON Format
+
+This is a reverse-engineered reference, built from game version `0.1.21-beta.3` (`package.json` in the game folder). It was not written by the developer.
+
+**Sources:**
+- `GAME = D:\Program Files (x86)\Steam\steamapps\common\Deadswitch Combat`
+- `GAME\assets\json\maps\*.json`: 18 stock maps
+- `GAME\assets\json\operations\*.json`: 75 stock operations
+- `GAME\Workshop\*.json`: 3 user operations and 2 user maps
+- `D:\Users\benng\Downloads\Deadswitch Combat\Warehouse.json`: an editor export by the user
+- `GAME\bundle.bin`: the compiled NW.js snapshot. It is not readable as source, so it was only scanned for strings.
+
+**Confidence markers:** ✅ seen and consistent across files · 🟡 inferred from usage · ❓ guess, verify in the editor (see [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)).
+
+---
+
+## 1. The three operation formats
+
+| Format | Files | Status |
+|---|---|---|
+| **B: Modern editor envelope** | `op_tutorial`, `op_power_outage`, `op_demon_slayer`, `op_chicken_slaughter`, `op_infestor_training`, all Workshop ops, and the user's `Warehouse.json` | **This is what we generate.** It embeds the full map and supports triggers. |
+| A: Legacy "Deadswitch 3" | The other ~64 `op_*.json` files, such as `op_riverside_duo` and `op_custom_campaign_00` | Do not generate it. It uses a different coordinate space, has no scripting, and contains obsolete weapon IDs. The game converts it internally, but the editor rejects it. It is still useful for scenario ideas. |
+| C: Stub | `op_test.json` | `{player.loadout, mapID}`. It is not registered in `operations.json`. Ignore it. |
+
+### 1.1 Format B envelope ✅
+
+```json
+{
+  "gameVersion": "0.1.21-beta.2",
+  "date": "2026-11-26T06:00:44.145Z",
+  "type": "operation",
+  "data": {
+    "id": "e8d8468d",
+    "name": "Warehouse",
+    "description": "Player658's custom map",
+    "gameModeID": "mission",
+    "musicId": "music_game_operation",
+    "settings": { "bDisableRespawns": true, "bAllowNightVision": true },
+    "player": { "position": {...}, "loadout": {...} },
+    "map": { ...full map object + "triggers": [...] ... }
+  }
+}
+```
+
+- The editor writes `gameVersion` and `date`. Workshop files leave them out, so `{"type":"operation","data":{...}}` also loads.
+- A map-only save uses `{"type":"map","data":{<map>}}`.
+- **Casing quirk:** the field is `data.gameModeID` (capital **ID**) but `data.map.gameModeId` (lowercase **Id**). Set both to the same value.
+- `id`: the editor uses 8 hex characters, such as `e8d8468d`. Stock ops use `op_*`.
+- `name` and `description`: either a literal string or a `STR_*` localization key.
+
+**Fields of `data`:**
+
+| Field | Type | Values seen |
+|---|---|---|
+| `gameModeID` | string | `mission` (scripted: win and loss come **only** from triggers) or `op_elimination` (the game ends it when every enemy is dead). The bundle also lists `op_bomb`, `op_hostage` and `op_assassination` 🟡 |
+| `musicId` | string | `music_game_operation`, `music_game_battlezone`, `music_game_battlezone_2`, `music_game_3`, `music_game_campaign`, `music_game_round`, `music_game_start_2`, `music_game_survival_boss` |
+| `packId` | string? | `pack1`, `pack2`, `campaign`, `premium` (stock only) |
+| `settings` | object | See §1.2 |
+| `player` | object | See §5 |
+| `map` | object | See §2 |
+
+### 1.2 `settings` ✅
+
+Every key is optional.
+
+| Key | Type | Notes |
+|---|---|---|
+| `bDisableRespawns` | bool | Typical for co-op ops |
+| `bAllowNightVision` | bool | Pair with a dark `ambientColor` |
+| `preGameTimer` | int (s) | 0 or 3 seen |
+| `bHideMinimap` | bool | |
+| `bDisableDroppedWeapons` | bool | Dead enemies drop nothing |
+| `bSelfDamage` | bool | |
+| `bDisableSpawn` | bool | Players are not auto-spawned. Use action `15/30` and then action `44` (see `op_demon_slayer`) |
+| `bFOW` | bool | Fog of war |
+| `bDisableMapKey`, `bFriendlyFire` | bool | Found in the bundle only 🟡 |
+
+---
+
+## 2. Map object
+
+The same structure appears in three places:
+- as a bare object in `assets/json/maps/map_*.json`
+- as `data` in a `type:"map"` envelope
+- as `data.map` inside an operation
+
+### 2.1 Top-level keys ✅
+
+| Key | Type | Notes |
+|---|---|---|
+| `id` | string | `map_warehouse`. Inside an op, it keeps the base map's ID |
+| `name`, `desc` | string | |
+| `bounds` | `{width,height}` | For example `6000×3500`. **The origin is the map centre**, so x runs from −w/2 to +w/2 |
+| `layers` | string[] | Background parallax images from `assets/images/game/bg/`, back to front. `[]` is allowed |
+| `ambience` | string | `amb_city`, `amb_combat`, `amb_forest`, `amb_generic`, `amb_jungle`, `amb_rain`, `amb_wind` |
+| `weather` | string | `""`, `forest`, `snow`, `rain`, `desert` |
+| `ambientColor` | int RGB | For example `14540253` (0xDDDDDD). Common in ops. Lower values give night |
+| `minimapScaleRatio` | number | 0.05 is typical; 0.03 on 20000-wide maps |
+| `tacticalCrate` | `{x,y}` | |
+| `teamSpawns` | `[{x,y,width,height}]×2` | Index 0 is team 0, the players. **In ops, `teamSpawns[0]` must equal `player.position`** |
+| `spawns` | array | Always `[]` |
+| `flags` | object | `domination[3]`, `capture_the_flag[2]`, `headquarters[3]`, `frontline[5]`, each a list of `{x,y}`. These are PvP anchors; always emit them |
+| `bombs` | object | `destruction[4]` as `{x,y,team}` (2 per team) and `demolition[3]` as `{x,y}`. Always emit them |
+| `objects` | array | See §3 |
+| `triggers` | array | Ops only. See §4 |
+| `gameModeId` | string | Ops only. The same value as `data.gameModeID` |
+| `parachuteZone` | `{x,y,width,height}` | Workshop only |
+| `author`, `publishedFileID` | string | Workshop only |
+
+### 2.2 Coordinates ✅
+
+- Units are **pixels**. The art is drawn at 1:1.
+- The origin is the **map centre**. **y points down**, so floors have a larger y and the sky is negative y.
+- Every `position` is the **centre** of its object. This is Phaser's default.
+- `angle` is in **radians**, clockwise because y points down. `scale:-1` mirrors horizontally.
+- Values are free floats with noise such as `473.00000000000006`. There is no grid.
+
+### 2.3 Layers 🟡
+
+| Layer | Contents |
+|---|---|
+| 0 | Background art strips and decorations |
+| 1 | Terrain `shape`s and doors |
+| 2 | Ladders, windows, items, vehicles, characters, small obstacles |
+| 5 | Lights, water, mid-ground effects |
+| 6 | Foreground: sandbags and foliage drawn in front of players |
+| 7 | `wall`, the indoor-zone marker |
+
+### 2.4 How the stock maps are built ✅
+
+The stock maps are **invisible collision rectangles laid over hand-painted art**:
+- The art is a few large `decoration` strips cut into vertical slices: `warehouse/map_01` and `map_02`, 3000 wide each; airport has 3×3333; battleship 5×3500.
+- The collision is about 1,100 `shape`s with `texture:"white"` and `bHidden:true`.
+
+Workshop maps such as `Workshop\428843b8.json` ("farm") instead use **visible textured shapes**: `ground/street` with `padding:20`.
+
+---
+
+## 3. Object types (`map.objects[]`)
+
+**Common fields:**
+- `type`
+- `id`: 4 characters of base 36, such as `"0rg4"`. It should be unique per file. Readable IDs such as `"heli"` and `"evac_zone"` are fine for objects that scripts refer to.
+- `position{x,y}`, `angle`, `layer`, `scale`
+
+Fields at their default value are often left out.
+
+### 3.1 Geometry
+
+**`shape`** ✅ terrain, walls, floors and ramps. It is a rotated rectangle.
+```json
+{"type":"shape","width":3140,"height":80,"texture":"white","padding":0,"id":"8sk5","position":{"x":6,"y":1115},
+ "bHidden":true,"bPlatform":false,"scale":1,"angle":0,"layer":1,"bExcludeFromNodeGeneration":false,"bDisableMantle":true}
+```
+
+| Field | Meaning |
+|---|---|
+| `texture` | `white` (invisible collision), `ground/platform`, `ground/street`, `ground/street2`, `ground/dirt`, `textures/bricks`, `textures/bricks2`, `textures/rocks`, `textures/water`, `destroyed/garage` |
+| `padding` | 0, 5 or 20. Edge size for drawing visible textures 🟡 |
+| `bPlatform` | A one-way platform you can jump up through or drop down through. Usually a thin strip 10–32 tall ✅ |
+| `bExcludeFromNodeGeneration` | Keeps the surface out of the bots' path graph ✅ |
+| `bDisableMantle` | Players and bots cannot grab this ledge ✅ |
+| `bDisableSpawnPoints` | No spawn points on this surface 🟡 |
+| `bDisableCollisions` | The shape is visual only 🟡 |
+| `bBlockProjectiles`, `bulletPenetrationFactor` | Bullet interaction 🟡 |
+| `isSensor`, `isStatic` | Matter.js flags. A sensor detects overlap but does not collide |
+| `chamferRadius` | Rounded corners |
+| `material` | 0 (default), 3 (wood), 4 (metal), 5 (water). 2 is unknown ❓ |
+| `health` + `damageModifiers{"2":0.01,...}` | Destructible terrain. Rare: only in outskirts |
+| `bInteractable`, `interactTriggerId`, `gameModeIds`, `respawnConditions` | Battlezone "build fort" zones |
+
+**Ramps and stairs** are simply rotated hidden shapes, at angles of roughly ±0.04 to ±0.47 rad.
+
+**`ladder`** ✅. `position` is its centre, and it runs `height` tall. Stock ladders are hidden because they are painted into the art. `bBotOnly` ladders are hidden helpers that give bots a path. A ladder overshoots the platform top by about 35–40 px (map_test).
+```json
+{"type":"ladder","bHidden":true,"height":353,"id":"d08b","position":{"x":-1327,"y":824},"layer":2,"direction":1,"bBotOnly":false,"bPlayerOnly":false}
+```
+
+**`door`** ✅. `style` is one of: `warehouse`, `garage`, `industrial`, `industrial_2`, `wood`, `emergency`, or `airplane` (in the sprite sheet). Height is 115–200.
+```json
+{"type":"door","height":140,"style":"industrial_2","bRespawn":true,"id":"4tln","position":{"x":-2471,"y":719},"angle":0,"layer":1,"autoCloseTime":5}
+```
+
+**`window`** ✅ is breakable glass: `{"type":"window","width":4,"height":129,...,"layer":2}`.
+
+**`wall`** 🟡 sits on layer 7 and is a plain rectangle. It marks **indoor zones** (indoor audio reverb) and is not solid collision.
+
+**`water`** ✅ `{"type":"water","width":1439,"height":478,"layer":5,"bHidden":true,"damage":50}`. It is paired with a visible `shape` that has `texture:"textures/water"`, `isSensor`, `material:5` and `alpha:0.5`.
+
+### 3.2 Decoration and lighting
+
+**`decoration`** ✅
+```json
+{"type":"decoration","texture":"riverside/map_01","id":"0rg4","position":{"x":-1500,"y":0},"scale":1,"angle":0,"layer":0,"bDisplayOnMinimap":true}
+```
+
+Optional fields:
+- `scrollFactorX` and `scrollFactorY`: per-decoration parallax
+- `tween{yoyo,repeat,duration,scaleX,angle,ease}`: for example, trees that sway
+- `emitter`, `animationKey` (`grass`, `campfire`, `water`)
+- `bTile` with `width`
+- `tint`, `alpha`, `blendMode`, `originY`
+
+**Textures:**
+- Per-map art: `<map>/map_0N` and props such as `riverside/tree_1`, `warehouse/boxes_1`, `downturn/dumpster`, `destroyed/house1`, `war/debris`.
+- Atlases: `atlas_objects#<frame>` (212 frames in `assets/images/game/atlas_objects.json`).
+
+**Lights** are obstacles: `{"type":"obstacle","frame":"light","layer":5,"color":16777164,"intensity":1,"radius":800}`. A `lightbulb` with `health:1` can be shot out.
+
+### 3.3 Props, cover and vehicles
+
+| type | Key field | Values |
+|---|---|---|
+| `obstacle` | `frame` | `sandbags`, `sandbags_2`, `sandbags_4`, `sandbags_5`, `box_small`, `box_small_2`, `box_large`, `barrel`, `barrel_oil`, `barrel_explosive`, `light`, `lightbulb`, `fortification_1`, `fortification_2`, `bastion_1`, `bastion_2`, `bastion_3`, `circle` (used as a sensor zone in ops) |
+| `obstacle` options | | `bRespawn`, `health`, `bGodMode`, `items:[...]` (dropped when destroyed), `isSensor`, `bDisabled`, interact fields (§3.5) |
+| `mounted_weapon` | `weaponId` | `m2`, `bgm71`, `sam` (with `supportId:"sentry_sam"`), `team`, `bBot`, `bUnlimitedAmmo` |
+| `helicopter` | `vehicleType` | `mh6`, `cobra`, `kiowa`, `harrier`, `blackhawk`. The bundle also has `osprey`, `pavelow`, `reaper` and `dragonfire` |
+| `car` | `vehicleType` | `growler`, `mrap`, `lav25`, `quad` |
+| `tank` | `vehicleType` | `abrams`, `t90` |
+| Vehicle options | | `bBot`, `team`, `bGodMode`, `bDisabled`, `bHideHealthBar`, `bUseSimplePathfinding`, `destination`, `seats`, `interactTriggerId`, `enemyConfig{bIgnoreEnemies}` |
+| `animal` | `animalType` | `chicken` |
+| `spawner` | `objectType` | `infestor` and others, with `infestorType`, `team`, `numObjects`, `numTotalObjects`, `respawnTime` (s), `health`, `botSkill`, `bDisableSpawns` |
+
+### 3.4 Pickups ("guns lying around") ✅
+
+```json
+{"type":"weapon","weaponId":"rpg","id":"81eu","position":{"x":-3017,"y":17},"angle":0,"layer":2,"destroyTime":0}
+{"type":"equipment","weaponId":"ammo_box","id":"sh9q","position":{...},"layer":2}
+{"type":"ammo_pack","amount":1,"id":"r7tl","position":{...},"layer":2,"destroyTimer":null}
+{"type":"crate","crateType":"weapon","items":[{"type":"weapon","weaponId":"foxtrot","attachments":{"optic":"optic0021"}}],"id":"crate_weapon","interactTriggerId":"trigger_crate"}
+{"type":"crate","crateType":"support","supportId":"ugv","uses":1}
+{"type":"crate","crateType":"ammo"}
+{"type":"obstacle","frame":"box_small","items":[{"type":"ammo_pack"}]}
+{"type":"obstacle","frame":"box_small","items":[{"type":"weapon","weaponId":"stun"}]}
+```
+
+- `crateType` is one of `weapon`, `ammo` or `support`.
+- `supportId` is one of `airstrike`, `ugv` or `sentry_sam`.
+- Using `type:"equipment"` with `weaponId` set to `claymore`, `betty` or `trophy` and `team:1` should produce enemy traps 🟡. Legacy ops did this; it is not yet confirmed in format B.
+
+### 3.5 Interactables and links to triggers ✅
+
+Any obstacle or shape can become an interactable. These fields can be set from the start, or later through action `23`:
+- `bInteractable`
+- `interactText`
+- `interactTime` (s)
+- `uses`
+- `interactTriggerId`
+- `bRepairable`, `maxHealth`
+- `indicator{text,fontSize,icon}`
+- `bGodMode`
+- `isSensor`
+
+**Fields that link an object to a trigger:**
+- `interactTriggerId`: fires when the object is used.
+- `playerCollideTriggerId`: fires when a player touches it. Used for evac zones.
+- `killedTriggerId`: fires when the object is destroyed.
+- `tickTriggerId`: fires on every tick. Usually set at runtime through action 23.
+
+---
+
+## 4. Triggers (`map.triggers[]`, format B only)
+
+```json
+{"id":"trigger_zombie_killed","bDisabled":false,"numExecutions":1,
+ "event":{"eventId":24,"type":50,"team":1},
+ "conditions":[{"target":"{vars.power}","operator":"!=","value":1}],
+ "actions":[{"delay":0,"gameEvent":{"eventId":45,"id":"kills","value":"{vars.kills + 1}"}}]}
+```
+
+- `numExecutions:1` means the trigger fires once. If it is missing or null, the trigger fires every time.
+- `conditions` are ANDed together. Operators: `==`, `!=`, `<=`, `===`. Presumably `<`, `>` and `>=` also work ❓.
+- `delay` is in **milliseconds**.
+- `"event":{"eventId":null}` makes a **manual trigger**. It runs only when something references it: a link field (§3.5), action 41, or a cinematic step.
+- Built-in global triggers can be referenced without defining them, for example `universal_create_fort`.
+- The game tolerates dangling references, but the generator must not produce them.
+
+The numbers are the game's `GameEvent` enum. Their names are not in the files; the names below come from matching usage across files.
+
+### 4.1 Events (what fires the trigger)
+
+| eventId | type | Extra keys | Meaning | Conf. |
+|---|---|---|---|---|
+| null | | | Manual trigger: runs only when referenced | ✅ |
+| 4 | | | Init, before start. Sets vars and weather | ✅ |
+| 5 | | | Periodic tick (~1 s). Gate it with conditions | 🟡 |
+| 7 | | | Game started, before players spawn (used for `bDisableSpawn` intros) | 🟡 |
+| 8 | | | Match start: players spawned. `trigger_start` | ✅ |
+| 15 | 28 | `id`, `bComplete:true` | Objective `id` completed | ✅ |
+| 19 | 23 | | Player pawn spawned (`{event.id}` is the pawn) | 🟡 |
+| 21 | | `id` | Object created | 🟡 |
+| 24 | 48 | `id` | Object damaged | ✅ |
+| 24 | 50 | `id` **or** `team` | Object or pawn killed | ✅ |
+| 24 | 58 | `id`, `otherId` | Collision between two objects | ✅ |
+| 24 | 64 | `id` | An interactable has used up its `uses` | ✅ |
+| 24 | 77 | `id`, `healthPercent` | Object repaired to a given percent | ✅ |
+| 24 | 89 | `id` | Door opened | ✅ |
+| 24 | 106 | `id` | Move to position finished | 🟡 |
+| 24 | 119 | | Ladder climbed | 🟡 |
+| 24 | 123 | `id` | Destination reached (vehicle or bot) | ✅ |
+| 45 | | `id`, `value?` | Variable set: to `value`, or set at all if `value` is omitted | ✅ |
+
+### 4.2 Actions (`actions[].gameEvent`)
+
+| eventId | type | Keys | Meaning | Conf. |
+|---|---|---|---|---|
+| **9** | | `result`, `condition`, `winningTeam`, `conditionText` | **End the match.** `result` 1 = win, 3 = loss. `condition` 5 = objective completed, 4 = objective failed, 17 = ally or VIP killed | ✅ |
+| **15** | 27 | `id`, `text`, `targetId`, `progress`, `maxProgress`, `bAutoComplete`, `bAutoRemove` | **Add an objective.** `targetId` shows a waypoint | ✅ |
+| **15** | 28 | `id`, `progress`, `bComplete` | **Update or complete an objective** | ✅ |
+| 15 | 30 | `respawnConfig{spawnPosition}` | Set the player respawn point | ✅ |
+| **21** | | `type` + a full object definition | **Spawn an object.** `type` is any object type, or `"explosion"` with `damage`, `radius`, `team`, `weaponId` | ✅ |
+| 22 | | `id` | Remove an object. Also used on a player pawn for evac | ✅ |
+| 23 | | `id` or `query{frame}`, `data{...}` | Set properties on objects, such as `bDisabled`, `bInteractable`, `intensity`, `color`, `tickTriggerId` or `bDisableSpawns` | ✅ |
+| 24 | 3 | `id`, `index`, `bForce` | Bot switches weapon slot | 🟡 |
+| 24 | 20 | `id` | Bot stops or clears its destination | ❓ |
+| 24 | 26 | `id`, `vehicleId` | Bot enters a vehicle or turret | ✅ |
+| 24 | 89 | `id` | Open a door | ✅ |
+| 24 | 92 | `id`, `value`, `delay` | Unknown pawn command | ❓ |
+| 24 | 105 | `id`, `key`, `rate`, `volume` | Play a sound at an object | ✅ |
+| 24 | 106 | `id`, `position` | Teleport or move an object | ✅ |
+| 24 | 118 | `id`, `velocity{x,y}` | Set velocity | ✅ |
+| 24 | 124 | `id`, `position` | Set a destination: a heli or bot moves there | ✅ |
+| 24 | 130 | `id`, `key` | Character voice line | ✅ |
+| 25 | 1 | `id`, `playerId?`, `cameraZoom` | Camera follows an object | ✅ |
+| **25** | 3 | `message` or `messageConfig{id}`, `icon`, `playerId?` | **On-screen message.** BBCode such as `[color=yellow]..[/color]` and `[b]` works | ✅ |
+| 25 | 5 | `playerId`, `id` | Put a player into a vehicle | 🟡 |
+| 25 | 8 / 9 | `value` / none | Camera zoom / reset camera | ✅ |
+| 25 | 10 | `key`, `rate`, `volume` | Play a UI sound | ✅ |
+| 25 | 11 | `key` | Change the music | ✅ |
+| 25 | 12 | `duration` | Fade in | 🟡 |
+| 25 | 14 | `key` | Announcer line | 🟡 |
+| 25 | 15 | `duration`, `intensity`, `bForce` | Camera shake | ✅ |
+| 25 | 16 | `duration`, `bForce` | Screen flash | 🟡 |
+| 25 | 20 / 25 | | Unknown | ❓ |
+| 35 | | `value`, `alpha` | Screen filter (0 clears it) | 🟡 |
+| 38 | | `value` (`rain`, `snow`), `intensity` | Set the weather | ✅ |
+| 41 | | `id` | Run a trigger | ✅ |
+| 42 | | `cinematic{bResetCameraStart,bResetCameraEnd,actions[]}` | Cinematic or dialog sequence | ✅ |
+| 44 | | | Spawn the players (after `15/30` when `bDisableSpawn` is on) | 🟡 |
+| **45** | | `id`, `value` | **Set a variable** | ✅ |
+| 46 | | `id`, `bDisabled` | Enable or disable a trigger | ✅ |
+
+A cinematic step looks like this. `time` is in ms.
+```json
+{"cameraFollowId":"hq","cameraPanId":"barrel","cameraZoom":1.5,"triggerId":"trigger_barrel","time":3000,
+ "dialog":{"name":"HQ","text":"...","soundKey":"/character/vox/...","targetId":"soldier","icon":{"texture":"atlas_callsigns","frame":"callsign0034"}}}
+```
+
+### 4.3 Expressions ✅
+
+Any string value can contain `{...}` expressions, which can be nested and support arithmetic and `||` defaults:
+- `{game.difficulty}` and `{game.players.length}`
+- `{vars.kills + 1}`
+- `{teams.1.length}`
+- `{objects.evac_zone.x - 60}`, `{objects.heli.position}`, `{objects.{event.id}.type}`
+- `{event.id}`, `{event.playerId}`, `{event.pawnId}`, `{event.position.x || 0}`
+- `{players.{event.pawnId}.name}`
+- `{randomInt:3000,5000}`
+- `{{getByProperty:structureId,{object.id}}.length}`
+
+Expressions can be embedded in text, for example `"Kill {game.difficulty * 50} Infestors"`. Stock ops scale `health`, `botSkill`, `maxProgress` and `uses` by difficulty this way.
+
+### 4.4 Proven patterns (copy these)
+
+**Kill counter (Elimination)**, from `op_power_outage`:
+```
+trigger_start     event 8   → 45 kills=0; 15/27 obj_1 text maxProgress:N bAutoComplete
+trigger_kill      event 24/50 team:1 → 45 kills={vars.kills + 1}; 15/28 obj_1 progress={vars.kills}
+trigger_win       event 15/28 id:obj_1 bComplete → 9 result:1 condition:5 winningTeam:0
+```
+
+**Fail when the VIP dies:** `event 24/50 id:"vip"` → `9 result:3 condition:17 conditionText:"..."`.
+
+**Evac:**
+- Use an obstacle `frame:"circle"`, with `isSensor`, `bDisabled:true` and `playerCollideTriggerId:"trigger_evac"`.
+- When the objective is complete, run `23 data:{bDisabled:false}`. Optionally also fly in a heli with `24/124`.
+- On collide, run `22` on the player and decrement `numEvacsRemaining`. On `event 45 numEvacsRemaining=0`, end with a win.
+
+**Interact objective:** an obstacle with `bInteractable`, `interactTime`, `uses:1` and `interactTriggerId`. Its trigger runs `15/28 bComplete`.
+
+**Waves:** a batch of action `21` character spawns with staggered `delay`. Alternatively, toggle a `spawner` with `23 data:{bDisableSpawns:false}`.
+
+**Timer:** chain `delay` values, or use an event-5 tick with conditions on a var.
+
+---
+
+## 5. Characters and the player
+
+### 5.1 Player ✅
+
+```json
+"player":{"position":{"x":-2566,"y":556,"width":600,"height":166},
+ "loadout":{"primary":{"id":"mp5","attachments":{"skin":"base0002","optic":"optic0004","muzzle":"muzzle0000","mag":"mag0000","barrel":"barrel0000"}},
+  "secondary":{"id":"usp45","attachments":{}},"grenade":"flashbang","equipment":"stim","melee":{"id":"knife","attachments":{}}}}
+```
+
+- `position` is a spawn **rectangle**, centre-based, and must equal `map.teamSpawns[0]`.
+- Any loadout slot can be `null`. Any weapon can go in primary or secondary, for example `aa12` as a secondary.
+- **Attachment slots:** `skin` (`base0000…`), `optic` (`optic0000…0054+`), `muzzle` (`muzzle0000…`), `mag` (`mag0000…`, `mag_akimbo`), `barrel` (`barrel0000…0057+`). Melee can also take `bLight`. `…0000` probably means none or stock 🟡.
+- **Grenades seen:** `flashbang`, `semtex`, `molotov`, `frag`.
+- **Equipment seen:** `stim`, `adrenaline`, `ammo_box`, `blowtorch`.
+
+### 5.2 Character object ✅
+
+```json
+{"type":"character","id":"farmer","team":0,"bBot":true,"name":"Farmer Jenkins","botSkill":2,
+ "avatar":{"torso":"torso0019","legs":"legs_militia","hands":"hand_none","headgear":"headgear0052"},
+ "inventory":[{"id":"baseball_bat","attachments":{"skin":"base0003"}}],
+ "position":{"x":-2722,"y":220},"angle":0,"layer":2,"bHoldPosition":true,"bIgnoreEnemies":true,"damageMultiplier":0.1}
+```
+
+- **Teams:** `team` is 0 for players and allies, 1 for enemies. Enemies need `team:1` and `bBot:true`. All characters in the user's Warehouse.json are `team:0`, so they are allies.
+- **Identity:** `name`, `nameFontSize`, `avatar{}`, `presetId` (an int; 11, 12, 14 and 15 seen for zombies), `zombieType`.
+- **Combat:**
+  - `botSkill` (1–5; Easy, Normal, Hard, Insane, God; an expression is allowed)
+  - `health`, `damageMultiplier`, `damageModifiers{dmgType:mult}`
+  - `headshotDamageMultiplier`, `stunMultiplier`, `flashMultiplier`, `speedMultiplier`
+  - `bUnlimitedAmmo`, `bDropWeapon`, `bJuggernaut`, `material`, `reward`
+- **Loadout:** `inventory[{id,attachments}]`, `grenade`, `equipment`.
+- **AI flags:** `bHoldPosition`, `bRequireLOS`, `bCanInvestigate`, `bExplore`, `bIdle`, `bIgnoreEnemies`, `bIgnoreCommands`, `bCanBeTargeted`, `bDisableCover`, `bDisableCrouch`, `bDisableInteraction`, `bLimitInteractions`, `bDisableParachute`, `voxRate`.
+- **Patrol:** `patrol:[{x,y},...]`.
+- **Avatar slots:** `face`, `hair`, `beard`, `hairColor`, `eyeColor`, `facewear`, `eyewear`, `headset`, `headgear`, `torso`, `torsoColor`, `vest`, `backpack`, `hands`, `legs`.
+  - Values follow a `slotNNNN` pattern, and `9999` means none.
+  - Named values appear too: `delta_sleeve`, `hand_delta`, `hand_tac`, `hand_zombie`, `hand_none`, `legs_delta`, `legs_opfor`, `legs_militia`, `legs_juggernaut`, `legs_ghillie`.
+
+### 5.3 Preset, faction and enemy IDs (from the bundle and legacy ops)
+
+- **Faction presets:**
+  - `{rus,usmc,gign,gsg9,opfor,militia}_{generic,heavy,sniper,kevlar,para,recon,rocketier,commander,elite,tactical}`
+  - also `un_generic` and `juggernaut`
+  - Not every combination exists. The confirmed ones are listed in the legacy files. How format B selects a preset (`presetId` int or string) is ❓.
+- **Zombies:** `zombie_generic`, `zombie_armored`, `zombie_fat`, `zombie_exploder`, `zombie_spitter`, `zombie_sprinter`, `zombie_juggernaut`, and `_boss` variants of exploder, spitter and sprinter.
+- **Infestors:** `infestor`, `infestor_ranged`, `infestor_king`.
+- **Spawner IDs (legacy):** `SPAWNER_ZOMBIE`, `SPAWNER_INFESTOR`, `SPAWNER_JUGGERNAUT`, `SPAWNER_RUS`, `SPAWNER_GIGN`, `SPAWNER_USMC`, `SPAWNER_GSG9`, `SPAWNER_OPFOR`, `SPAWNER_RANDOM`.
+
+---
+
+## 6. Weapon and item catalog
+
+There is **no weapon stats JSON**. Stats are compiled into `bundle.bin`.
+
+**Lists of valid IDs:**
+- `GAME\assets\json\skins.json`: 164 keys. This is the authoritative list of current IDs.
+- `GAME\assets\json\anims.json`: about 216 IDs, including newer ones such as `ak104`, `ar57`, `galil`, `garand`, `m14`, `mosin`, `mossberg590`, `r870`, `vss`, `scarl`, `hk416` and `honeybadger`.
+
+The categories below come from the order of the bundle's weapon table plus display names. Borderline entries are 🟡.
+
+| Category | IDs |
+|---|---|
+| Pistol | m9, g17, usp45, fiveseven, p320, m1911, hs45, mk23, deagle, magnum, gyrojet, arbalest |
+| Machine pistol | g18, m93r, tec9, fmg9, skorpion, micro_uzi |
+| SMG | mp5, uzi, mp7, ak74u, p90, ump45, asval, bizon, tvr, thompson, pkr, mpx_ch, mac10, xmp, xrsmg, vector |
+| Rifle | m16a4, m4a1, ak47, tar21, acr, famas, g36c, aug, scarh, foxtrot, ash12, g11, oicw, an94, mpt2, vaznev |
+| DMR | g3sg1, recon308, rsass, dragunov, hk417, sr25, ebr14, sa58, xm7, sg550, mk20, mk13, interceptor, gravestone, retrieval_code |
+| Shotgun | m1014, m3, dbv12, aa12, spas12, shorty, uts15, saiga12, scar12, dp12, bosg, m1897 |
+| LMG | m249, aughbar, m60e4, rpk, pecheneg, rapph, m240, mg36, rpk12, l86a1, mg3, stoner |
+| Sniper | m40a5, spr208, r700, dsr1, l115a3, spx80, m82, w2000, ax50, signal50, intervention, kuvalda, cold_front, cbrps |
+| Launcher | m320, m203, rpg, mgl, smaw, crossbow, xm25, matador, javelin, paw20, m202, nlaw, thumper |
+| Exotic | railgun, rrcs, annihilator, abyssal, heliocor, gatling, minigun, flamethrower, riot_shield |
+| Mounted/vehicle | m2, bgm71, mortar, m242, sam, m256, d81, zuni |
+| Tactical | taser, flare_gun |
+| Grenade | frag, semtex, molotov, flashbang, stun, smoke, napalm |
+| Equipment | stim, adrenaline, ammo_box, claymore, betty, c4, throwing_knife, deployable_cover, rcxd, beacon, jammer, trophy, nvg, kevlar, blowtorch |
+| Melee | knife, machete, hatchet, baseball_bat, shovel, crowbar, katana, sledgehammer, pickaxe, fire_axe, spear, sword |
+
+- **Calibres in the bundle:** 9mm, 45acp, 556mm, 545mm, 57mm, 762mm, 762mm_39, 762mm_54, 308, 300, 338, 408, 50cal, 50bmg, 12g, 40mm, rocket, arrow, flare, railgun, and others.
+- **Do not use legacy-only IDs in format B:** `evo3`, `pdr`, `striker`, `ksg`, `msr`, `mg42`, `par4`, `melee_katana`, `m40a3`. The rule of thumb: if an ID is not in `skins.json` or `anims.json`, don't emit it.
+- `zombie` is used as an inventory ID for zombies but is not in the catalog.
+
+---
+
+## 7. Other game files
+
+| File | Contents |
+|---|---|
+| `assets/json/maps.json` | Map registry `{id, name:"STR_MAP_*", images[], bHidden?}`. city, outskirts, range and island are hidden; map_test is not listed |
+| `assets/json/operations.json` | Array of the operation IDs shown in the Operations menu |
+| `assets/json/localization.json` | `STR_*` keys × 11 languages, including the editor labels (`STR_EDIT_TRIGGER`, `STR_CONDITION_*`, …) |
+| `assets/json/sprites.json` | PhysicsEditor polygon hulls for vehicles |
+| `assets/images/game/atlas_objects.json` | 212 object and decoration frames |
+| `assets/images/game/objects/<map>/map_0N.png` | Map art strips, with `_normal.png` normal maps |
+| `assets/images/game/bg/` | Background parallax layers |
+
+**Editor features found in the bundle:**
+- **"Generate Map"** (`STR_GENERATE_MAP`): the editor's own procedural map generator.
+- **`MergeMaps`:** stitches whole maps together. Battlezone is built from island, battleship and coast.
+- **Validation:** "You need to add at least 1 enemy / hostage / enemy bomb / enemy VIP for this Operation", depending on the `op_*` mode.
+- **Help link:** `https://deadswitchcombat.com/editor`.
+
+---
+
+## 8. Legacy format A (reference only)
+
+Use this format for scenario ideas only, and never emit it.
+
+```json
+{"id":"op_riverside_duo","info":{"name":"STR_OP_DYNAMIC_DUO","desc":"..."},"rewards":[{"type":"xp","value":1000}],
+ "gameData":{"gameModeId":"op_elimination","mapId":"map_riverside","settings":{"bAllowRespawns":false,"timeLimit":5,"filterType":"night"}},
+ "data":{"player":{"position":[300,1250],"inventory":[{"id":"fal","mods":{"barrel":"barrel_m203"}}],"equipment":"frag"},
+         "objects":[{"type":"crate_ammo","position":[1200,1170]}],
+         "enemies":[{"type":"character","preset":"juggernaut","inventory":[{"id":"m249"}],"ai":{"patrolPoints":[[..],[..]]}}]}}
+```
+
+- Modes: `op_elimination` (46 files), `op_bomb` (11, with `numBombs` and `crate_bomb` objects), `op_hostage` (8, with `numHostages`, `rescueZone` and `bSpawnHostageHeli`).
+- Campaigns chain ops with `nextId` and `requiredId`.
+- `bFailIfKilled` on an ally creates an escort fail condition.
+- Positions are `[x,y]` arrays in a positive-only space that is **not** the modern centred space. They cannot be reused.
