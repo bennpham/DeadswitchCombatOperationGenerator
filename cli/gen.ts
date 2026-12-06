@@ -1,6 +1,7 @@
 // Generate random operations.
 //
-//   npm run gen -- [--mission elimination|hostage|assassination|random] [--hostages N] [--reinforcements grab|zone|off]
+//   npm run gen -- [--mission elimination|hostage|assassination|sabotage|random]
+//                  [--bombs N] [--defend-time auto|seconds] [--hostages N] [--reinforcements grab|zone|off]
 //                  [--ambushes auto|0-5] [--enemy-health 1] [--ally-health 1]
 //                  [--map map_warehouse|random] [--difficulty 1-5] [--faction militia|spetsnaz|opfor|random]
 //                  [--role assault|cqb|marksman|support|demolitions|scavenger|random] [--allies 2]
@@ -33,6 +34,8 @@ const { values } = parseArgs({
   options: {
     mission: { type: "string", default: "random" },
     hostages: { type: "string" },
+    bombs: { type: "string" },
+    "defend-time": { type: "string", default: "auto" },
     reinforcements: { type: "string", default: "grab" },
     ambushes: { type: "string", default: "auto" },
     "enemy-health": { type: "string", default: "1" },
@@ -87,6 +90,10 @@ if (ambushes !== "auto" && (!Number.isInteger(ambushes) || ambushes < 0 || ambus
 if ((values.mission === "elimination" || values.mission === "assassination") && typeof ambushes === "number" && ambushes > 0) {
   console.warn(`Note: --ambushes is ignored for ${values.mission} missions (only hostage missions get ambushes).`);
 }
+const bombs = values.bombs === undefined ? undefined : Number(values.bombs);
+if (bombs !== undefined && (!Number.isInteger(bombs) || bombs < 1)) fail("--bombs must be a whole number, 1 or more");
+const defendTime = values["defend-time"] === "auto" ? "auto" : Number(values["defend-time"]);
+if (defendTime !== "auto" && !(Number.isFinite(defendTime) && defendTime > 0)) fail('--defend-time must be "auto" or seconds above 0');
 const enemyHealth = healthMult("--enemy-health", values["enemy-health"]);
 const allyHealth = healthMult("--ally-health", values["ally-health"]);
 const timeLimitArg = values["time-limit"];
@@ -126,6 +133,8 @@ for (let i = 0; i < count; i++) {
     ...(hostages !== undefined ? { hostages } : {}),
     reinforcements: values.reinforcements as ReinforcementMode,
     ambushes,
+    ...(bombs !== undefined ? { bombs } : {}),
+    defendTime,
     enemyHealth,
     allyHealth,
     faction: values.faction,
@@ -174,6 +183,13 @@ for (let i = 0; i < count; i++) {
         (e.bosses ? `, ${e.bosses} alpha juggernaut` : "") +
         (e.turrets ? `, ${e.turrets} sentry turret(s)` : "") +
         (e.drones ? `, ${e.drones} drone(s)` : ""),
+      ...(s.sabotage
+        ? [
+            `  Sabotage: ${s.sabotage.bombs} bomb target(s), ${s.sabotage.guards} guards. Plant and defend each for ${s.sabotage.defendTime} s.` +
+              (s.sabotage.reinforcements ? `
+            Planting calls in reinforcements (${s.sabotage.reinforcements} soldiers in all, ${values.reinforcements} trigger).` : ""),
+          ]
+        : []),
       ...(s.assassination ? [`  Target:   the VIP, ${s.assassination.bodyguards} bodyguards. Kill the VIP to win.`] : []),
       ...(enemyHealth !== 1 || allyHealth !== 1 ? [`  Health:   enemies x${enemyHealth}, allies x${allyHealth}`] : []),
       ...(s.ambushes.zones ? [`  Ambushes: ${s.ambushes.zones} trigger zone(s), ${s.ambushes.soldiers} soldiers in all`] : []),

@@ -11,6 +11,7 @@ import { Placer } from "./map/placement";
 import { buildAllies } from "./ops/allies";
 import { type AmbushSummary, buildAmbushes, defaultAmbushCount } from "./ops/ambushes";
 import { type AssassinationSummary, buildAssassination } from "./ops/assassination";
+import { type SabotageSummary, buildSabotage, defaultBombCount, defaultDefendTime } from "./ops/sabotage";
 import type { BuildContext, Difficulty, Placement, SpawnPoint } from "./ops/context";
 import { type EnemySummary, buildEnemies } from "./ops/enemies";
 import { type HostageSummary, buildHostages, defaultHostageCount } from "./ops/hostages";
@@ -20,17 +21,21 @@ import { type PickupSummary, buildPickups } from "./ops/pickups";
 import type { ReinforcementMode } from "./ops/reinforcements";
 import { type Trigger, isSpawnAction } from "./ops/triggers";
 
-export const MISSIONS = ["elimination", "hostage", "assassination"] as const;
+export const MISSIONS = ["elimination", "hostage", "assassination", "sabotage"] as const;
 export type Mission = (typeof MISSIONS)[number];
 
 const GAME_MODE: Record<Mission, GameModeId> = {
   elimination: "op_elimination",
   hostage: "op_hostage",
   assassination: "op_assassination",
+  sabotage: "op_bomb",
 };
 
-/** Modes known to load and run with spawn triggers (op_elimination does not; see FORMAT.md §6). */
-export const SPAWN_TRIGGER_MODES: readonly GameModeId[] = ["op_hostage", "mission"];
+/**
+ * Modes that get spawn triggers (ambushes, reinforcements). op_elimination crashes with them
+ * (FORMAT.md §6) and assassination doesn't want them. op_bomb verified with Shadow Anvil.
+ */
+export const SPAWN_TRIGGER_MODES: readonly GameModeId[] = ["op_hostage", "op_bomb", "mission"];
 
 /** A health multiplier can be any positive number (0.01 = one-shot everything, 10 = bullet sponges). */
 export function isValidHealthMult(n: unknown): n is number {
@@ -46,7 +51,11 @@ export interface GenerateParams {
   mission?: Mission | "random";
   /** Hostage rescue: how many hostages (default by difficulty). */
   hostages?: number;
-  /** Hostage rescue: enemy wave when a hostage is grabbed (default "grab"). */
+  /** Sabotage: how many bomb targets (default by difficulty). */
+  bombs?: number;
+  /** Sabotage: seconds a planted bomb must be defended ("auto" scales with difficulty). */
+  defendTime?: number | "auto";
+  /** Hostage rescue / sabotage: enemy wave when a hostage is grabbed or a bomb planted (default "grab"). */
   reinforcements?: ReinforcementMode;
   /**
    * Sensor zones that spawn a squad when a player walks in ("auto" scales with difficulty; 0 = none).
@@ -91,6 +100,7 @@ export interface GenerateSummary {
   enemies: EnemySummary;
   hostages: HostageSummary | null;
   assassination: AssassinationSummary | null;
+  sabotage: SabotageSummary | null;
   ambushes: AmbushSummary;
   allies: number;
   pickups: PickupSummary;
@@ -170,10 +180,27 @@ export function generateOperation(params: GenerateParams): GenerateResult {
   if (hostages && hostages.hostages === 0) throw new Error(`${map.id}: no room for a hostage the player can carry back`);
   const assassination = mission === "assassination" ? buildAssassination(ctxFor("assassination"), faction) : null;
   if (mission === "assassination" && !assassination) throw new Error(`${map.id}: no room for the VIP`);
-  const enemies = buildEnemies(ctxFor("enemies"), faction, (hostages?.guards ?? 0) + (assassination?.bodyguards ?? 0));
-  const hostagePoints = added.filter((o) => o.bHostage === true).map((o) => o.position);
-  // op_elimination failed to load with spawn triggers (Silent Bulwark), and op_assassination is
-  // untested with them, so ambushes are for modes known to take them (hostage).
+  const reinforcementMode = params.reinforcements ?? "grab";
+  const sabotage =
+    mission === "sabotage"
+      ? buildSabotage(
+          ctxFor("sabotage"),
+          faction,
+          params.bombs ?? defaultBombCount(params.difficulty),
+          typeof params.defendTime === "number" ? params.defendTime : defaultDefendTime(params.difficulty, reinforcementMode),
+          reinforcementMode,
+        )
+      : null;
+  if (sabotage && sabotage.bombs === 0) throw new Error(`${map.id}: no room for a bomb target`);
+  const enemies = buildEnemies(
+    ctxFor("enemies"),
+    faction,
+    (hostages?.guards ?? 0) + (assassination?.bodyguards ?? 0) + (sabotage?.guards ?? 0),
+  );
+  // Ambush zones keep clear of objectives (they have their own triggers).
+  const hostagePoints = added.filter((o) => o.bHostage === true || o.crateType === "bomb").map((o) => o.position);
+  // Ambushes are a hostage-mission feature: op_elimination failed to load with spawn triggers
+  // (Silent Bulwark), and assassination doesn't need them (a straight fight, like elimination).
   const ambushCount = !SPAWN_TRIGGER_MODES.includes(gameMode)
     ? 0
     : typeof params.ambushes === "number"
@@ -186,15 +213,17 @@ export function generateOperation(params: GenerateParams): GenerateResult {
 
   const enemyTotal =
     enemies.soldiers + enemies.juggernauts + enemies.bosses + enemies.turrets + enemies.drones +
-    (hostages?.reinforcements ?? 0) + ambushes.soldiers;
+    (hostages?.reinforcements ?? 0) + (sabotage?.reinforcements ?? 0) + ambushes.soldiers;
   const timeLimit =
-    typeof params.timeLimit === "number" ? params.timeLimit : autoTimeLimit(enemyTotal, hostages?.hostages ?? 0);
+    typeof params.timeLimit === "number" ? params.timeLimit : autoTimeLimit(enemyTotal, hostages?.hostages ?? 0, sabotage ? sabotage.bombs * (1.5 + sabotage.defendTime / 60) : 0);
 
   const opId = ids.operation();
   const name = operationName(root.fork("name"));
   const objective =
     mission === "hostage"
       ? `Rescue ${hostages!.hostages === 1 ? "the hostage" : `${hostages!.hostages} hostages`} held by ${faction.label} forces and carry them back to the start.`
+      : mission === "sabotage"
+        ? `Plant a bomb at ${sabotage!.bombs === 1 ? "the target" : `all ${sabotage!.bombs} targets`} held by ${faction.label} forces and defend each until it blows.`
       : mission === "assassination"
         ? `Assassinate the VIP protected by ${faction.label} forces.`
         : `Eliminate all ${faction.label} forces.`;
@@ -245,6 +274,7 @@ export function generateOperation(params: GenerateParams): GenerateResult {
       enemies,
       hostages,
       assassination,
+      sabotage,
       ambushes,
       allies,
       pickups,
@@ -257,9 +287,12 @@ export function generateOperation(params: GenerateParams): GenerateResult {
 export const MIN_TIME_LIMIT = 1;
 export const MAX_TIME_LIMIT = 60;
 
-/** About 40 s per enemy, 2 min per hostage to carry back, plus 3 min to get going; 8-30 min. */
-export function autoTimeLimit(enemies: number, hostages = 0): number {
-  return Math.max(8, Math.min(30, Math.ceil((enemies * 40) / 60 + 3 + hostages * 2)));
+/**
+ * About 40 s per enemy, 2 min per hostage to carry back, plus 3 min to get going, plus any
+ * other objective minutes (bombs: reaching and defending each); 8-30 min.
+ */
+export function autoTimeLimit(enemies: number, hostages = 0, objectiveMinutes = 0): number {
+  return Math.max(8, Math.min(30, Math.ceil((enemies * 40) / 60 + 3 + hostages * 2 + objectiveMinutes)));
 }
 
 /**

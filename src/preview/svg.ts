@@ -4,7 +4,7 @@
 import type { DscMap, Rect } from "../core/types";
 import type { MapAnalysis } from "../map/analyze";
 
-export type MarkerKind = "enemy" | "boss" | "turret" | "ally" | "hostage" | "weapon" | "ammo" | "crate" | "reinforcement";
+export type MarkerKind = "enemy" | "boss" | "turret" | "ally" | "hostage" | "weapon" | "ammo" | "crate" | "reinforcement" | "bomb";
 
 export interface Marker {
   x: number;
@@ -23,6 +23,7 @@ const COLORS: Record<MarkerKind, string> = {
   ammo: "#b3ff66",
   crate: "#ffd24d",
   reinforcement: "#ff4d4d",
+  bomb: "#ff6a00",
 };
 
 export function renderSvg(
@@ -79,7 +80,7 @@ export function renderSvg(
   }
 
   for (const m of opts.markers ?? []) {
-    const r = m.kind === "boss" || m.kind === "hostage" ? 7 : 5;
+    const r = m.kind === "boss" || m.kind === "hostage" || m.kind === "bomb" ? 7 : 5;
     if (m.kind === "reinforcement") {
       // Hollow ring: nothing is there at the start, a wave spawns here later.
       out.push(`<circle cx="${sx(m.x)}" cy="${sy(m.y)}" r="9" fill="none" stroke="${COLORS[m.kind]}" stroke-width="2.5" stroke-dasharray="3 2"/>`);

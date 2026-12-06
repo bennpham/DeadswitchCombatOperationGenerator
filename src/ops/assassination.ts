@@ -1,6 +1,7 @@
 // VIP assassination (gameModeID "op_assassination"): one VIP deep in the map with bodyguards.
 // Killing the VIP ends the mission with a win; no triggers needed (user playtest,
-// thunder_tempest_assasin.json). Like elimination, no spawn triggers until they're tested here.
+// thunder_tempest_assasin.json). No ambushes or other spawn triggers, by design: like elimination
+// it's a straight fight, and the VIP may come to you anyway (decided with the user 2026-12-06).
 
 import { FLOOR_OFFSET } from "../catalog/offsets";
 import type { EnemyFaction } from "../catalog/factions";

@@ -21,7 +21,7 @@ for (const id of maps) {
   for (let seed = 1; seed <= seeds; seed++) {
     const difficulty = (((seed - 1) % 5) + 1) as Difficulty;
     try {
-      const mission = (["elimination", "hostage", "assassination"] as const)[seed % 3]!;
+      const mission = (["elimination", "hostage", "assassination", "sabotage"] as const)[seed % 4]!;
       const r = generateOperation({ map, seed, difficulty, mission, date: "2026-01-01T00:00:00.000Z", gameVersion: "smoke" });
       const errors = validateOperation(r.envelope, r.analysis, r.placements, r.spawnPoints);
       if (errors.length > 0) {

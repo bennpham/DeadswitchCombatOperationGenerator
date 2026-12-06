@@ -1,9 +1,11 @@
-// Hostage reinforcements: when the player grabs a hostage, a wave of faction soldiers spawns
-// out of sight and comes looking. Each hostage gets its own one-shot trigger.
+// Objective reinforcements: when the player uses an objective (picks up a hostage, plants a
+// bomb), a wave of faction soldiers spawns out of sight and comes looking. Each objective gets
+// its own one-shot trigger.
 //
-// "grab" links the trigger through the hostage's interactTriggerId, which fires on pickup.
-// "zone" puts an invisible sensor box around the hostage instead (stock tutorial pattern), so
-// the wave comes as soon as a player reaches the hostage. Both confirmed in game.
+// "grab" links the trigger through the objective's interactTriggerId, which fires when it's
+// used (hostage pickup confirmed in game). "zone" puts an invisible sensor box around it
+// instead (stock tutorial pattern), so the wave comes as soon as a player gets there. Both
+// confirmed in game with hostages.
 
 import type { EnemyFaction } from "../catalog/factions";
 import type { MapObject, Vec2 } from "../core/types";
@@ -16,44 +18,55 @@ import type { Spot } from "../map/placement";
 export const REINFORCEMENT_MODES = ["grab", "zone", "off"] as const;
 export type ReinforcementMode = (typeof REINFORCEMENT_MODES)[number];
 
-/** Soldiers per hostage grab. */
+/** Soldiers per wave. */
 const WAVE: Record<Difficulty, [number, number]> = { 1: [2, 2], 2: [2, 3], 3: [3, 4], 4: [4, 5], 5: [5, 6] };
 /**
- * How far waves spawn from the hostages, tried in order: off screen from every hostage, then
- * (crowded or tiny maps) closer, then only from the hostage that calls them in.
+ * How far waves spawn from the objectives, tried in order: out of sight of every objective,
+ * then (crowded or tiny maps) closer, then only away from the one that calls them in.
  */
 const SPAWN_RULES = [
-  { distance: 1600, allHostages: true },
-  { distance: 1200, allHostages: true },
-  { distance: 800, allHostages: true },
-  { distance: 1200, allHostages: false },
-  { distance: 800, allHostages: false },
+  { distance: 1600, allObjectives: true },
+  { distance: 1200, allObjectives: true },
+  { distance: 800, allObjectives: true },
+  { distance: 1200, allObjectives: false },
+  { distance: 800, allObjectives: false },
 ] as const;
 
+export interface WaveOptions {
+  mode: Exclude<ReinforcementMode, "off">;
+  /** Every objective of this kind (surface points); waves stay out of sight of all of them. */
+  allObjectives: readonly Vec2[];
+  /** On-screen message when the wave is called in. */
+  message: string;
+  /** Trigger id prefix, e.g. "trigger_hostage". */
+  triggerPrefix: string;
+  /** Skip the farthest spawn rules (e.g. bombs: the wave has to arrive before it goes off). */
+  maxDistance?: number;
+}
+
 /** Adds the trigger (and the zone in "zone" mode). Returns the wave size, 0 if there was no room. */
-export function addHostageReinforcements(
+export function addObjectiveWave(
   ctx: BuildContext,
   faction: EnemyFaction,
-  hostage: MapObject,
-  hostageSpot: Spot,
-  mode: Exclude<ReinforcementMode, "off">,
-  /** Every hostage (surface points); waves stay off screen from all of them. */
-  allHostages: readonly Vec2[],
+  objective: MapObject,
+  objectiveSpot: Spot,
+  opts: WaveOptions,
 ): number {
   const { rng, placer } = ctx;
   const depth = depthWeight(ctx);
-  const at = { x: hostage.position.x, y: hostageSpot.surfaceY };
+  const at = { x: objective.position.x, y: objectiveSpot.surfaceY };
 
   // One or two spawn points, preferring the far side of the map.
   const spots: Spot[] = [];
   const wanted = ctx.difficulty >= 3 ? 2 : 1;
-  for (const { distance, allHostages: avoidAll } of SPAWN_RULES) {
+  const rules = SPAWN_RULES.filter((r) => r.distance <= (opts.maxDistance ?? Infinity));
+  for (const { distance, allObjectives: avoidAll } of rules) {
     while (spots.length < wanted) {
       const spot = placer.place({
         group: "reinforcement",
         spacing: 500,
         awayFrom: [
-          ...[at, ...(avoidAll ? allHostages : [])].map((point) => ({ point, distance })),
+          ...[at, ...(avoidAll ? opts.allObjectives : [])].map((point) => ({ point, distance })),
           { point: { x: ctx.spawn.x, y: ctx.spawn.y }, distance: spawnSafeRadius(ctx) },
         ],
         weight: (f) => depth(f) ** 2,
@@ -65,18 +78,15 @@ export function addHostageReinforcements(
   }
   if (spots.length === 0) return 0;
 
-  const triggerId = `trigger_hostage_${hostage.id}`;
+  const triggerId = `${opts.triggerPrefix}_${objective.id}`;
   const size = rng.int(...WAVE[ctx.difficulty]);
-  const actions = [
-    Act.message("[color=red]Hostage secured. Enemy reinforcements inbound![/color]"),
-    ...waveActions(ctx, faction, spots, size, "reinforcements", 1500),
-  ];
+  const actions = [Act.message(opts.message), ...waveActions(ctx, faction, spots, size, "reinforcements", 1500)];
   ctx.triggers.push(manualTrigger(triggerId, actions, { once: true }));
 
-  if (mode === "grab") {
-    hostage.interactTriggerId = triggerId;
+  if (opts.mode === "grab") {
+    objective.interactTriggerId = triggerId;
   } else {
-    addFloorZone(ctx, triggerId, hostage.position.x, hostageSpot.surfaceY);
+    addFloorZone(ctx, triggerId, objective.position.x, objectiveSpot.surfaceY);
   }
   return size;
 }

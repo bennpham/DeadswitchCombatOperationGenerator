@@ -145,6 +145,34 @@ describe("generateOperation on the fixture map", () => {
     }
   });
 
+  it("builds sabotage the way the editor does (op_bomb, bomb crates on the floor)", () => {
+    for (let seed = 1; seed <= 10; seed++) {
+      const r = generateOperation({ ...base, map: testMap(), seed, difficulty: 2, mission: "sabotage", bombs: 1, reinforcements: "off", ambushes: 0, side: "left" });
+      expect(validateOperation(r.envelope, r.analysis, r.placements, r.spawnPoints)).toEqual([]);
+      const d = r.envelope.data;
+      expect(d.gameModeID).toBe("op_bomb");
+      expect(d.map.gameModeId).toBe("op_bomb");
+      expect(d.map.triggers).toEqual([]);
+      const bombs = d.map.objects.filter((o) => o.crateType === "bomb");
+      expect(bombs).toHaveLength(1);
+      expect(bombs[0]).toMatchObject({ type: "crate", team: 1, interactTeam: 0, detonationTime: 10, bRespawn: false });
+      // On a floor at crate height, never in mid-air (the validator checks the exact height).
+      expect(r.placements.find((p) => p.id === bombs[0]!.id)!.offset).toBe(28);
+    }
+  });
+
+  it("planting a bomb calls in a wave, and the defend time scales so it can arrive", () => {
+    const r = generateOperation({ ...base, map: testMap(), seed: 3, difficulty: 3, mission: "sabotage", bombs: 1, ambushes: 0, side: "left" });
+    expect(validateOperation(r.envelope, r.analysis, r.placements, r.spawnPoints)).toEqual([]);
+    const bomb = r.envelope.data.map.objects.find((o) => o.crateType === "bomb")!;
+    expect(bomb.detonationTime).toBe(30);
+    const t = (r.envelope.data.map.triggers as Trigger[]).find((x) => x.id === bomb.interactTriggerId)!;
+    expect(t.numExecutions).toBe(1);
+    expect(t.actions.filter(isSpawnAction).length).toBeGreaterThanOrEqual(3);
+    const fixed = generateOperation({ ...base, map: testMap(), seed: 3, difficulty: 3, mission: "sabotage", bombs: 1, defendTime: 7.5, side: "left" });
+    expect(fixed.envelope.data.map.objects.find((o) => o.crateType === "bomb")!.detonationTime).toBe(7.5);
+  });
+
   it("never puts a hostage below a one-way drop", () => {
     for (let seed = 1; seed <= 10; seed++) {
       const r = generateOperation({ ...base, map: dropMap(), seed, difficulty: 3, mission: "hostage", side: "left" });
@@ -215,7 +243,7 @@ describe.skipIf(!hasMapSnapshot())("generateOperation on stock maps (needs `npm 
   it.each(playable)("%s: valid ops across seeds and difficulties", (id) => {
     const map = loadMap(id);
     for (const [seed, difficulty] of [[1, 1], [2, 3], [3, 5]] as [number, Difficulty][]) {
-      for (const mission of ["elimination", "hostage", "assassination"] as const) {
+      for (const mission of ["elimination", "hostage", "assassination", "sabotage"] as const) {
         const r = generateOperation({ ...base, map, seed, difficulty, mission });
         expect(validateOperation(r.envelope, r.analysis, r.placements, r.spawnPoints)).toEqual([]);
         expect(r.summary.enemies.soldiers).toBeGreaterThanOrEqual(4);

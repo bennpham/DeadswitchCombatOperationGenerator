@@ -131,6 +131,14 @@ export function validateOperation(
   if (data.gameModeID === "op_hostage" && !map.objects.some((o) => o.bHostage === true)) {
     err("op_hostage needs at least one hostage");
   }
+  if (data.gameModeID === "op_bomb") {
+    const bombs = map.objects.filter((o) => o.type === "crate" && o.crateType === "bomb");
+    if (bombs.length === 0) err("op_bomb needs at least one bomb target");
+    for (const b of bombs) {
+      if (b.team !== 1) err(`bomb target ${b.id} must be team 1 (an enemy bomb)`);
+      if (typeof b.detonationTime !== "number" || !(b.detonationTime > 0)) err(`bomb target ${b.id} needs a detonationTime above 0`);
+    }
+  }
   if (data.gameModeID === "op_assassination" && !map.objects.some((o) => o.bVIP === true && o.team === 1)) {
     err("op_assassination needs an enemy VIP");
   }

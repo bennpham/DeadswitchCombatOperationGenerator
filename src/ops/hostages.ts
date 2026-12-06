@@ -9,7 +9,7 @@ import type { MapObject } from "../core/types";
 import type { Spot } from "../map/placement";
 import { type BuildContext, type Difficulty, addAt, depthWeight } from "./context";
 import { type EnemyRole, addSoldier, spawnSafeRadius } from "./enemies";
-import { type ReinforcementMode, addHostageReinforcements } from "./reinforcements";
+import { type ReinforcementMode, addObjectiveWave } from "./reinforcements";
 
 export const MAX_HOSTAGES = 4;
 
@@ -86,7 +86,12 @@ export function buildHostages(
   if (reinforcements !== "off") {
     const all = placed.map((p) => ({ x: p.hostage.position.x, y: p.spot.surfaceY }));
     for (const { hostage, spot } of placed) {
-      summary.reinforcements += addHostageReinforcements(ctx, faction, hostage, spot, reinforcements, all);
+      summary.reinforcements += addObjectiveWave(ctx, faction, hostage, spot, {
+        mode: reinforcements,
+        allObjectives: all,
+        message: "[color=red]Hostage secured. Enemy reinforcements inbound![/color]",
+        triggerPrefix: "trigger_hostage",
+      });
     }
   }
   return summary;

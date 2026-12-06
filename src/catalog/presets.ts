@@ -153,3 +153,17 @@ export const VIP = {
   grenade: "smoke",
   equipment: "kevlar",
 } as const;
+
+/**
+ * Sabotage target ("enemy bomb"): a bomb crate for op_bomb. A player plants a bomb at it, then
+ * defends it for detonationTime seconds until it goes off; the mission is won when every
+ * target has blown (user playtest, 2_bombs_Downturn.json). Copied from that export.
+ */
+export const BOMB_TARGET = {
+  type: "crate",
+  crateType: "bomb",
+  team: 1,
+  interactTeam: 0,
+  detonationTime: 10,
+  bRespawn: false,
+} as const;

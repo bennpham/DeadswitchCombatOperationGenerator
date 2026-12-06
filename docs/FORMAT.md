@@ -53,9 +53,15 @@ This is a reverse-engineered reference, built from game version `0.1.21-beta.3` 
 
 | Field | Type | Values seen |
 |---|---|---|
-| `gameModeID` | string | `mission` (scripted: win and loss come **only** from triggers), `op_elimination` (built-in "kill every enemy" mode that needs **no triggers** ✅, played to a win), or `op_hostage` (built-in hostage rescue, also **no triggers** ✅; see below). `op_assassination` (built-in VIP kill, **no triggers** ✅). The bundle also lists `op_bomb` 🟡 |
+| `gameModeID` | string | `mission` (scripted: win and loss come **only** from triggers), `op_elimination` (built-in "kill every enemy" mode that needs **no triggers** ✅, played to a win), or `op_hostage` (built-in hostage rescue, also **no triggers** ✅; see below). `op_assassination` (built-in VIP kill, **no triggers** ✅). `op_bomb` (the editor's "Operation: Sabotage", built-in plant-and-defend, **no triggers** ✅). |
 
-**`op_assassination`** ✅ (user playtest, `thunder_tempest_assasin.json`): set both game-mode fields to `op_assassination` and place an enemy with `bVIP:true` (§5.2). Killing the VIP ends the mission. The editor wrote `"triggers": []`. Spawn triggers are untested in this mode (they break `op_elimination`, §6), so the generator adds none.
+**`op_bomb`** ✅ (editor: "Operation: Sabotage — Destroy the targets"; user playtest, `2_bombs_Downturn.json`): set both game-mode fields to `op_bomb` and place one or more enemy bomb targets:
+```json
+{"type":"crate","crateType":"bomb","team":1,"interactTeam":0,"detonationTime":10,"bRespawn":false}
+```
+The player plants a bomb at a target, then defends it (a "DEFEND" marker with a countdown ring) for `detonationTime` seconds until it goes off. The HUD counts "N bombs remaining", and **every** target must blow to win. There is no bomb-count field; the mode counts the crates. The editor wrote `"triggers": []`. Targets sit on the floor like any crate (28 px). The export's were dropped mid-air and fell, but the generator places them on the floor. ✅ Spawn triggers work in this mode: generated Shadow Anvil (plant-triggered reinforcements through the crate's `interactTriggerId`, plus 2 ambush zones) loaded and played perfectly (2026-12-06).
+
+**`op_assassination`** ✅ (user playtest, `thunder_tempest_assasin.json`): set both game-mode fields to `op_assassination` and place an enemy with `bVIP:true` (§5.2). Killing the VIP ends the mission. The editor wrote `"triggers": []`. The generator adds no spawn triggers here by design: it's a straight fight like elimination, and the VIP may come to you anyway (decided with the user 2026-12-06). Whether the mode would accept them is untested.
 
 **`op_hostage`** ✅ (user playtest, `Operation_thunder_tempest_rescue.json`): change both game-mode fields to `op_hostage` and place one or more `bHostage` characters (§5.2). There is no rescue-zone object: the player interacts with the hostage to **pick them up**, carries them **back to the player start point**, and the mission is accomplished. The editor also wrote `"triggers": []`. Not yet known: whether every enemy must also die (apparently not), what happens if a hostage dies, and whether several hostages all have to be brought back.
 | `musicId` | string | `music_game_operation`, `music_game_battlezone`, `music_game_battlezone_2`, `music_game_3`, `music_game_campaign`, `music_game_round`, `music_game_start_2`, `music_game_survival_boss` |
