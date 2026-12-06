@@ -7,7 +7,8 @@ This is a reverse-engineered reference, built from game version `0.1.21-beta.3` 
 - `GAME\assets\json\maps\*.json`: 18 stock maps
 - `GAME\assets\json\operations\*.json`: 75 stock operations
 - `GAME\Workshop\*.json`: 3 user operations and 2 user maps
-- `D:\Users\benng\Downloads\Deadswitch Combat\Warehouse.json`: an editor export by the user
+- `D:\Users\benng\Downloads\Deadswitch Combat\Warehouse.json`: an editor export by the user (`mission` mode, 8 allies, no triggers)
+- `D:\Users\benng\Downloads\Deadswitch Combat\Battleship_test.json`: an editor export by the user (`op_elimination`, custom loadout, one of each enemy preset, turret, drones, infestor; game version `0.1.21-beta.3`)
 - `GAME\bundle.bin`: the compiled NW.js snapshot. It is not readable as source, so it was only scanned for strings.
 
 **Confidence markers:** ✅ seen and consistent across files · 🟡 inferred from usage · ❓ guess, verify in the editor (see [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)).
@@ -52,7 +53,7 @@ This is a reverse-engineered reference, built from game version `0.1.21-beta.3` 
 
 | Field | Type | Values seen |
 |---|---|---|
-| `gameModeID` | string | `mission` (scripted: win and loss come **only** from triggers) or `op_elimination` (the game ends it when every enemy is dead). The bundle also lists `op_bomb`, `op_hostage` and `op_assassination` 🟡 |
+| `gameModeID` | string | `mission` (scripted: win and loss come **only** from triggers) or `op_elimination` (built-in "kill every enemy" mode that needs **no triggers**; ✅ the user's `Battleship_test.json` export uses it with no `triggers` key at all). The bundle also lists `op_bomb`, `op_hostage` and `op_assassination` 🟡 |
 | `musicId` | string | `music_game_operation`, `music_game_battlezone`, `music_game_battlezone_2`, `music_game_3`, `music_game_campaign`, `music_game_round`, `music_game_start_2`, `music_game_survival_boss` |
 | `packId` | string? | `pack1`, `pack2`, `campaign`, `premium` (stock only) |
 | `settings` | object | See §1.2 |
@@ -88,7 +89,7 @@ The same structure appears in three places:
 
 | Key | Type | Notes |
 |---|---|---|
-| `id` | string | `map_warehouse`. Inside an op, it keeps the base map's ID |
+| `id` | string | `map_warehouse` in stock files. Stock ops keep the base map's ID, but **editor exports overwrite it with the op's own ID** (`data.map.id == data.id`, e.g. `527da6b5`) ✅. Either works; the generator should copy the editor and use the op ID |
 | `name`, `desc` | string | |
 | `bounds` | `{width,height}` | For example `6000×3500`. **The origin is the map centre**, so x runs from −w/2 to +w/2 |
 | `layers` | string[] | Background parallax images from `assets/images/game/bg/`, back to front. `[]` is allowed |
@@ -213,7 +214,9 @@ Optional fields:
 |---|---|---|
 | `obstacle` | `frame` | `sandbags`, `sandbags_2`, `sandbags_4`, `sandbags_5`, `box_small`, `box_small_2`, `box_large`, `barrel`, `barrel_oil`, `barrel_explosive`, `light`, `lightbulb`, `fortification_1`, `fortification_2`, `bastion_1`, `bastion_2`, `bastion_3`, `circle` (used as a sensor zone in ops) |
 | `obstacle` options | | `bRespawn`, `health`, `bGodMode`, `items:[...]` (dropped when destroyed), `isSensor`, `bDisabled`, interact fields (§3.5) |
-| `mounted_weapon` | `weaponId` | `m2`, `bgm71`, `sam` (with `supportId:"sentry_sam"`), `team`, `bBot`, `bUnlimitedAmmo` |
+| `mounted_weapon` | `weaponId` | `m2`, `bgm71`, `sam` (with `supportId:"sentry_sam"`), `minigun` (with `supportId:"sentry"`, an enemy auto-turret ✅), `team`, `bBot`, `bUnlimitedAmmo`, `bRespawn` |
+| `infestor` | `infestorType` | `infestor`, with `team:1`. A standalone infestor enemy, not a `spawner` ✅ |
+| `car` (drones) | `vehicleType` | `ugv`, `rcxd`, with `bBot:true`, `team:1` and `enemyConfig{distance, bRequireLOS}` (engagement range in px) ✅ |
 | `helicopter` | `vehicleType` | `mh6`, `cobra`, `kiowa`, `harrier`, `blackhawk`. The bundle also has `osprey`, `pavelow`, `reaper` and `dragonfire` |
 | `car` | `vehicleType` | `growler`, `mrap`, `lav25`, `quad` |
 | `tank` | `vehicleType` | `abrams`, `t90` |
@@ -395,7 +398,9 @@ trigger_win       event 15/28 id:obj_1 bComplete → 9 result:1 condition:5 winn
 ```
 
 - `position` is a spawn **rectangle**, centre-based, and must equal `map.teamSpawns[0]`.
-- Any loadout slot can be `null`. Any weapon can go in primary or secondary, for example `aa12` as a secondary.
+- Any loadout slot can be `null`. Any weapon can go in primary or secondary, for example `aa12` or the `mgl` grenade launcher as a secondary ✅.
+- Attachment keys can be left out. `Battleship_test.json` omits `skin` entirely.
+- **For launchers, the `mag` slot holds the ammo type**, for example `"mag":"ammo_launcher_napalm"` on an `mgl` ✅. Other `ammo_launcher_*` values are ❓.
 - **Attachment slots:** `skin` (`base0000…`), `optic` (`optic0000…0054+`), `muzzle` (`muzzle0000…`), `mag` (`mag0000…`, `mag_akimbo`), `barrel` (`barrel0000…0057+`). Melee can also take `bLight`. `…0000` probably means none or stock 🟡.
 - **Grenades seen:** `flashbang`, `semtex`, `molotov`, `frag`.
 - **Equipment seen:** `stim`, `adrenaline`, `ammo_box`, `blowtorch`.
@@ -409,7 +414,29 @@ trigger_win       event 15/28 id:obj_1 bComplete → 9 result:1 condition:5 winn
  "position":{"x":-2722,"y":220},"angle":0,"layer":2,"bHoldPosition":true,"bIgnoreEnemies":true,"damageMultiplier":0.1}
 ```
 
-- **Teams:** `team` is 0 for players and allies, 1 for enemies. Enemies need `team:1` and `bBot:true`. All characters in the user's Warehouse.json are `team:0`, so they are allies.
+- **Teams:** `team` is 0 for players and allies, 1 for enemies, and `-1` for neutral (the training dummy). All characters in the user's Warehouse.json are `team:0`, so they are allies.
+- **`bBot` is optional for enemies.** The generic enemies the editor places carry only `team:1`, with no `bBot` ✅. The generator sets `bBot:true` anyway, since stock ops do.
+
+**Minimum enemy, as the editor writes it** (`Battleship_test.json`) ✅:
+```json
+{"type":"character","team":1,"botSkill":2,"id":"ou7m","position":{"x":645,"y":455},"angle":0,"layer":2,
+ "inventory":[{"id":"ak47","attachments":{}},{"id":"m1911","attachments":{}}],
+ "avatar":{"face":"face0000","hair":"hair0000","beard":"beard9999","hairColor":3944484,"facewear":"facewear0002","eyewear":"eyewear9999",
+           "headset":"headset9999","headgear":"headgear9999","torso":"torso0001","vest":"vest9999","backpack":"backpack9999","hands":"hand_tac","legs":"legs_spetsnaz"}}
+```
+
+**The editor's character presets are just bundles of fields.** There is no `presetId` in the output ✅. What each preset writes:
+
+| Preset | Fields it sets |
+|---|---|
+| Generic enemy | `team:1`, `botSkill:2`, `avatar` (opfor, militia or spetsnaz look), 2-weapon `inventory` |
+| VIP | `bVIP:true`, `bBot:true`, `health:500`, `botSkill:3`, `bDisableInventory:true`, `melee:"none"`, `grenade:"smoke"`, `equipment:"kevlar"`. Presumably the target in `op_assassination` 🟡 |
+| Juggernaut | `name`, `nameFontSize`, `bJuggernaut`, `material:4`, `headshotMaterial:1`, `headshotDamageMultiplier:1.5`, `health:400`, `botSkill:4`, `speedMultiplier:0.6`, `stunMultiplier`/`flashMultiplier:0.5`, `damageModifiers{"2":0.25,"3":0.2,"4":0.25,"5":0.2}`, m249 + smaw + frag |
+| Alpha Juggernaut | As Juggernaut, plus `health:500`, `botSkill:5`, `speedMultiplier:1.5`, `damageModifiers` all 0.1, `avatarScale:1.2`, `avatar.armScale`/`headScale`, `reward:1000`, `bDisableDroppedWeapons`, minigun + rpg + machete |
+| Zombie | `zombieType:"zombie"`, `inventory:[{"id":"zombie"}]`, zombie avatar (`hand_zombie`) |
+| Training dummy | `team:-1`, `bBot:false`, `bRobot:true`, `material:4`, `inventory:[{"id":"none"}]`, `hand_dummy`/`legs_dummy` |
+
+New character fields from this export: `bVIP`, `bDisableInventory`, `bDisableDroppedWeapons`, `bRobot`, `avatarScale`, `avatar.armScale`, `avatar.headScale`, and `melee` as a string (`"none"`).
 - **Identity:** `name`, `nameFontSize`, `avatar{}`, `presetId` (an int; 11, 12, 14 and 15 seen for zombies), `zombieType`.
 - **Combat:**
   - `botSkill` (1–5; Easy, Normal, Hard, Insane, God; an expression is allowed)
@@ -421,7 +448,8 @@ trigger_win       event 15/28 id:obj_1 bComplete → 9 result:1 condition:5 winn
 - **Patrol:** `patrol:[{x,y},...]`.
 - **Avatar slots:** `face`, `hair`, `beard`, `hairColor`, `eyeColor`, `facewear`, `eyewear`, `headset`, `headgear`, `torso`, `torsoColor`, `vest`, `backpack`, `hands`, `legs`.
   - Values follow a `slotNNNN` pattern, and `9999` means none.
-  - Named values appear too: `delta_sleeve`, `hand_delta`, `hand_tac`, `hand_zombie`, `hand_none`, `legs_delta`, `legs_opfor`, `legs_militia`, `legs_juggernaut`, `legs_ghillie`.
+  - Named values appear too: `delta_sleeve`, `hand_delta`, `hand_tac`, `hand_zombie`, `hand_none`, `hand_grey`, `hand_mechanix`, `hand_dummy`, `legs_delta`, `legs_opfor`, `legs_militia`, `legs_spetsnaz`, `legs_jeans`, `legs_juggernaut`, `legs_ghillie`, `legs_dummy`.
+  - Any avatar slot can be left out (the VIP and zombies set only a few).
 
 ### 5.3 Preset, faction and enemy IDs (from the bundle and legacy ops)
 

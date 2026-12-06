@@ -79,8 +79,10 @@ FORMAT.md, IDEAS.md, PLAN.md and OPEN_QUESTIONS.md.
 - `scan-game.mjs` writes the weapon ID list and the stock maps' metadata and objects.
 - Load map_warehouse and extract floors.
 - Place the player spawn, 8–15 enemies (`team:1`, `bBot`, faction kits), 2–4 pickups and 1 weapon crate.
-- Elimination triggers: start message, kill counter, win.
-- **Done when:** a generated op loads in the editor and plays to a win. A golden test parses `op_power_outage` with our types.
+- Use `gameModeID:"op_elimination"`, which the game ends by itself once every enemy is dead. **M1 needs no triggers.** The user's `Battleship_test.json` export is the reference.
+- Enemy kits copy the editor's presets (generic, VIP, Juggernaut, Alpha Juggernaut, zombie; see FORMAT.md §5.2), plus turrets and drones.
+- Triggers (start message, kill counter) come in M2 with the `mission` mode templates.
+- **Done when:** a generated op loads in the editor and plays to a win. Golden tests parse `op_power_outage` and `Battleship_test.json` with our types.
 
 ### M2: Mission templates and modifiers
 - Missions: Hostage, VIP Assassination, VIP Escort, Sabotage, Intel + Exfil, Defend, Survival.
