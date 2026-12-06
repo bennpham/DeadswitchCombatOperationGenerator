@@ -2,15 +2,16 @@ import { describe, expect, it } from "vitest";
 import { hasMapSnapshot, loadMap, loadMapIndex } from "../cli/data";
 import { generateOperation, reachableShare } from "../src/generate";
 import type { Difficulty } from "../src/ops/context";
+import { type Trigger, isSpawnAction } from "../src/ops/triggers";
 import { validateOperation } from "../src/validate";
-import { testMap } from "./fixtures";
+import { dropMap, testMap } from "./fixtures";
 
 const base = { date: "2026-12-05T00:00:00.000Z", gameVersion: "0.1.21-beta.3" };
 
 describe("generateOperation on the fixture map", () => {
   it("produces a valid op_elimination envelope", () => {
     const r = generateOperation({ ...base, map: testMap(), seed: 1, difficulty: 3, side: "left" });
-    expect(validateOperation(r.envelope, r.analysis, r.placements)).toEqual([]);
+    expect(validateOperation(r.envelope, r.analysis, r.placements, r.spawnPoints)).toEqual([]);
     const d = r.envelope.data;
     expect(r.envelope.type).toBe("operation");
     expect(d.gameModeID).toBe("op_elimination");
@@ -18,6 +19,68 @@ describe("generateOperation on the fixture map", () => {
     expect(d.map.id).toBe(d.id);
     expect(d.map.triggers).toBeUndefined();
     expect(d.map.objects.filter((o) => o.team === 1).length).toBeGreaterThan(0);
+  });
+
+  it("builds a hostage rescue the way the editor does (op_hostage, no triggers without reinforcements)", () => {
+    for (let seed = 1; seed <= 10; seed++) {
+      const r = generateOperation({ ...base, map: testMap(), seed, difficulty: 4, mission: "hostage", side: "left", reinforcements: "off" });
+      expect(validateOperation(r.envelope, r.analysis, r.placements, r.spawnPoints)).toEqual([]);
+      const d = r.envelope.data;
+      expect(d.gameModeID).toBe("op_hostage");
+      expect(d.map.gameModeId).toBe("op_hostage");
+      expect(d.map.triggers).toEqual([]);
+      expect(r.spawnPoints).toEqual([]);
+      const hostages = d.map.objects.filter((o) => o.bHostage === true);
+      expect(hostages.length).toBe(r.summary.hostages!.hostages);
+      expect(hostages.length).toBeGreaterThanOrEqual(1);
+      expect(r.summary.hostages!.guards).toBeGreaterThan(0);
+    }
+  });
+
+  it("links each hostage to a one-shot reinforcement trigger when grabbed", () => {
+    for (let seed = 1; seed <= 10; seed++) {
+      const r = generateOperation({ ...base, map: testMap(), seed, difficulty: 3, mission: "hostage", hostages: 1, side: "left" });
+      expect(validateOperation(r.envelope, r.analysis, r.placements, r.spawnPoints)).toEqual([]);
+      const { map } = r.envelope.data;
+      const triggers = map.triggers as Trigger[];
+      const hostages = map.objects.filter((o) => o.bHostage === true);
+      for (const h of hostages.filter((x) => x.interactTriggerId)) {
+        const t = triggers.find((x) => x.id === h.interactTriggerId)!;
+        expect(t.numExecutions).toBe(1);
+        expect(t.event.eventId).toBeNull();
+        const spawns = t.actions.filter(isSpawnAction);
+        expect(spawns.length).toBeGreaterThanOrEqual(3);
+        for (const s of spawns) {
+          expect(s.gameEvent).toMatchObject({ type: "character", team: 1, bBot: true, bExplore: true });
+          // Off screen: well away from the hostage that called them in.
+          const p = s.gameEvent.position as { x: number; y: number };
+          expect(Math.hypot(p.x - h.position.x, p.y - h.position.y)).toBeGreaterThanOrEqual(800);
+        }
+      }
+      expect(r.summary.hostages!.reinforcements).toBeGreaterThan(0);
+      // Spawns are never validated if the caller forgets the spawn points.
+      expect(validateOperation(r.envelope, r.analysis, r.placements).join()).toMatch(/not a checked spawn point/);
+    }
+  });
+
+  it("zone mode uses a sensor box around the hostage instead of the interact link", () => {
+    const r = generateOperation({ ...base, map: testMap(), seed: 5, difficulty: 3, mission: "hostage", side: "left", reinforcements: "zone" });
+    expect(validateOperation(r.envelope, r.analysis, r.placements, r.spawnPoints)).toEqual([]);
+    const { map } = r.envelope.data;
+    const zones = map.objects.filter((o) => o.isSensor === true);
+    expect(zones.length).toBeGreaterThan(0);
+    for (const z of zones) expect((map.triggers as Trigger[]).some((t) => t.id === z.playerCollideTriggerId)).toBe(true);
+    expect(map.objects.some((o) => o.bHostage === true && o.interactTriggerId)).toBe(false);
+  });
+
+  it("never puts a hostage below a one-way drop", () => {
+    for (let seed = 1; seed <= 10; seed++) {
+      const r = generateOperation({ ...base, map: dropMap(), seed, difficulty: 3, mission: "hostage", side: "left" });
+      expect(validateOperation(r.envelope, r.analysis, r.placements, r.spawnPoints)).toEqual([]);
+      for (const p of r.placements.filter((x) => x.kind === "hostage")) {
+        expect(r.analysis.floors[p.floorIndex]!.shapeId).toBe("high");
+      }
+    }
   });
 
   it("sets the time limit: auto scales with enemies, a number is used as-is", () => {
@@ -29,7 +92,7 @@ describe("generateOperation on the fixture map", () => {
     const fixed = generateOperation({ ...base, map: testMap(), seed: 4, difficulty: 3, timeLimit: 20 });
     expect(fixed.envelope.data.settings.timeLimit).toBe(20);
     const bad = generateOperation({ ...base, map: testMap(), seed: 4, difficulty: 3, timeLimit: 0 });
-    expect(validateOperation(bad.envelope, bad.analysis, bad.placements).join()).toMatch(/timeLimit/);
+    expect(validateOperation(bad.envelope, bad.analysis, bad.placements, bad.spawnPoints).join()).toMatch(/timeLimit/);
   });
 
   it("is deterministic for a seed and differs between seeds", () => {
@@ -80,9 +143,29 @@ describe.skipIf(!hasMapSnapshot())("generateOperation on stock maps (needs `npm 
   it.each(playable)("%s: valid ops across seeds and difficulties", (id) => {
     const map = loadMap(id);
     for (const [seed, difficulty] of [[1, 1], [2, 3], [3, 5]] as [number, Difficulty][]) {
-      const r = generateOperation({ ...base, map, seed, difficulty });
-      expect(validateOperation(r.envelope, r.analysis, r.placements)).toEqual([]);
-      expect(r.summary.enemies.soldiers).toBeGreaterThanOrEqual(4);
+      for (const mission of ["elimination", "hostage"] as const) {
+        const r = generateOperation({ ...base, map, seed, difficulty, mission });
+        expect(validateOperation(r.envelope, r.analysis, r.placements, r.spawnPoints)).toEqual([]);
+        expect(r.summary.enemies.soldiers).toBeGreaterThanOrEqual(4);
+      }
+    }
+  });
+
+  it.each(playable)("%s: every hostage of a multi-hostage op calls in its own wave, away from that hostage", (id) => {
+    const map = loadMap(id);
+    for (const seed of [1, 2, 3]) {
+      const r = generateOperation({ ...base, map, seed, difficulty: 3, mission: "hostage", hostages: 2 });
+      expect(validateOperation(r.envelope, r.analysis, r.placements, r.spawnPoints)).toEqual([]);
+      const m = r.envelope.data.map;
+      const hostages = m.objects.filter((o) => o.bHostage === true);
+      for (const h of hostages) {
+        const t = (m.triggers as Trigger[]).find((x) => x.id === h.interactTriggerId);
+        expect(t, `hostage ${h.id} has no wave`).toBeDefined();
+        for (const s of t!.actions.filter(isSpawnAction)) {
+          const p = s.gameEvent.position as { x: number; y: number };
+          expect(Math.hypot(p.x - h.position.x, p.y - h.position.y)).toBeGreaterThanOrEqual(800);
+        }
+      }
     }
   });
 });

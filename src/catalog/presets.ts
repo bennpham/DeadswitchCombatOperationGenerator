@@ -68,6 +68,32 @@ export const ALPHA_JUGGERNAUT = {
   bJuggernaut: true,
 } as const;
 
+/**
+ * "Hostage" preset. In op_hostage mode the player interacts to pick them up and carries them
+ * back to the player spawn, which is the rescue zone (user playtest, Operation_thunder_tempest_rescue.json).
+ */
+export const HOSTAGE = {
+  type: "character",
+  team: 0,
+  bBot: true,
+  bHostage: true,
+  bDisableCover: true,
+  bDisableInteraction: true,
+  bDisableParachute: true,
+  bIgnoreCommands: true,
+  bInteractable: true,
+  bLimitInteractions: true,
+  interactTeam: 0,
+  damageMultiplier: 0,
+  botSkill: 2,
+  avatar: { torso: "torso0002", hands: "hand_none", legs: "legs_jeans", hairColor: 9538438, eyeColor: 9336344 },
+  inventory: [{ id: "none" }],
+  priority: 10,
+} as const;
+
+/** Hair colours seen on editor-placed hostages. */
+export const HOSTAGE_HAIR_COLORS = [9538438, 1315860, 3944484, 14270597] as const;
+
 /** Enemy minigun sentry turret. */
 export const SENTRY_TURRET = {
   type: "mounted_weapon",

@@ -39,6 +39,11 @@ export interface MapAnalysis {
   solids: Solid[];
   /** Floor indexes a player can reach from the spawn. */
   reachable: Set<number>;
+  /**
+   * Floor indexes a player can get BACK to the spawn from. Drops are one-way, so this can
+   * be smaller than `reachable`. Hostages must sit on floors in both sets.
+   */
+  canReturn: Set<number>;
   /** Floor indexes under the player spawn. */
   spawnFloors: number[];
   movement: Movement;
@@ -296,16 +301,27 @@ export function analyzeMap(map: DscMap, spawn: Rect, mv: Movement = DEFAULT_MOVE
   const graph = buildGraph(floors, ladders, index, mv);
 
   const spawnFloors = floorsUnder(spawn, floors);
-  const reachable = new Set<number>(spawnFloors);
-  const queue = [...spawnFloors];
+  const reachable = search(spawnFloors, graph);
+  const reverse: number[][] = floors.map(() => []);
+  graph.forEach((targets, from) => {
+    for (const to of targets) reverse[to]!.push(from);
+  });
+  const canReturn = search(spawnFloors, reverse);
+  return { floors, solids, reachable, canReturn, spawnFloors, movement: mv };
+}
+
+/** Breadth-first search: every node reachable from `start`. */
+function search(start: readonly number[], graph: readonly (readonly number[])[]): Set<number> {
+  const seen = new Set<number>(start);
+  const queue = [...start];
   while (queue.length > 0) {
     const n = queue.shift()!;
     for (const m of graph[n] ?? []) {
-      if (!reachable.has(m)) {
-        reachable.add(m);
+      if (!seen.has(m)) {
+        seen.add(m);
         queue.push(m);
       }
     }
   }
-  return { floors, solids, reachable, spawnFloors, movement: mv };
+  return seen;
 }

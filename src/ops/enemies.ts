@@ -4,11 +4,12 @@
 import { FLOOR_OFFSET } from "../catalog/offsets";
 import { ENEMY_FACEWEAR, type EnemyFaction } from "../catalog/factions";
 import { ALPHA_JUGGERNAUT, DRONE_RCXD, DRONE_UGV, JUGGERNAUT, SENTRY_TURRET } from "../catalog/presets";
-import { type BuildContext, type Difficulty, addAt, round } from "./context";
+import type { MapObject } from "../core/types";
+import { type BuildContext, type Difficulty, addAt, depthWeight, round } from "./context";
 import type { Floor } from "../map/analyze";
-import type { Spot } from "../map/placement";
+import type { PlaceOptions, Spot } from "../map/placement";
 
-type EnemyRole = "rifleman" | "cqb" | "heavy" | "marksman" | "rocketeer";
+export type EnemyRole = "rifleman" | "cqb" | "heavy" | "marksman" | "rocketeer";
 
 const SKILL: Record<Difficulty, [number, number]> = { 1: [1, 2], 2: [2, 2], 3: [2, 3], 4: [3, 4], 5: [4, 5] };
 const COUNT_SCALE: Record<Difficulty, number> = { 1: 0.6, 2: 0.8, 3: 1, 4: 1.25, 5: 1.5 };
@@ -29,18 +30,53 @@ export function enemyCount(playableLength: number, difficulty: Difficulty): numb
   return Math.max(4, Math.round(base * COUNT_SCALE[difficulty]));
 }
 
-export function buildEnemies(ctx: BuildContext, faction: EnemyFaction): EnemySummary {
-  const { rng, difficulty } = ctx;
-  const summary: EnemySummary = { soldiers: 0, juggernauts: 0, bosses: 0, turrets: 0, drones: 0 };
-  const spawnPoint = { x: ctx.spawn.x, y: ctx.spawn.y };
-  // Keep enemies out of the player's face at the start.
-  const safeRadius = Math.max(900, Math.min(1800, ctx.playableLength * 0.08));
-  const away = [{ point: spawnPoint, distance: safeRadius }];
-  // Further from the spawn = more likely, so the fight builds as you advance.
-  const depth = (f: Floor) => 0.35 + Math.min(1, Math.abs((f.x1 + f.x2) / 2 - ctx.spawn.x) / 4000);
+/** Enemies keep this far from the player spawn at the start. */
+export function spawnSafeRadius(ctx: BuildContext): number {
+  return Math.max(900, Math.min(1800, ctx.playableLength * 0.08));
+}
 
-  const skill = () => rng.int(...SKILL[difficulty]);
-  const place = (extra: Partial<Parameters<typeof ctx.placer.place>[0]> = {}): Spot | null =>
+/** A faction soldier's fields, without id/position/behaviour. */
+export function soldierFields(ctx: BuildContext, faction: EnemyFaction, role: EnemyRole): Record<string, unknown> & { type: string } {
+  const { rng, difficulty } = ctx;
+  const fields: Record<string, unknown> & { type: string } = {
+    type: "character",
+    team: 1,
+    bBot: true,
+    botSkill: rng.int(...SKILL[difficulty]),
+    avatar: { ...faction.avatar, facewear: rng.pick(ENEMY_FACEWEAR) },
+    inventory: soldierInventory(ctx, faction, role),
+  };
+  if (difficulty >= 3 && rng.chance(0.3)) fields.grenade = "frag";
+  return fields;
+}
+
+/** Place one faction soldier on a spot. */
+export function addSoldier(
+  ctx: BuildContext,
+  faction: EnemyFaction,
+  spot: Spot,
+  role: EnemyRole,
+  opts: { hold?: boolean; label?: string } = {},
+): MapObject {
+  const { rng } = ctx;
+  const fields = soldierFields(ctx, faction, role);
+  if (opts.hold ?? (role === "marksman" || rng.chance(0.2))) fields.bHoldPosition = true;
+  else if (spot.floor.x2 - spot.floor.x1 >= 500 && rng.chance(0.25)) {
+    fields.patrol = patrolRoute(ctx, spot);
+  }
+  return addAt(ctx, spot, "character", FLOOR_OFFSET, fields, "enemy", opts.label ?? role);
+}
+
+/**
+ * The regular squad plus specials. `reserved` soldiers are subtracted from the squad
+ * because a mission already placed them (e.g. hostage guards).
+ */
+export function buildEnemies(ctx: BuildContext, faction: EnemyFaction, reserved = 0): EnemySummary {
+  const { rng, difficulty } = ctx;
+  const summary: EnemySummary = { soldiers: reserved, juggernauts: 0, bosses: 0, turrets: 0, drones: 0 };
+  const away = [{ point: { x: ctx.spawn.x, y: ctx.spawn.y }, distance: spawnSafeRadius(ctx) }];
+  const depth = depthWeight(ctx);
+  const place = (extra: Partial<PlaceOptions> = {}): Spot | null =>
     ctx.placer.place({ group: "enemy", spacing: 160, awayFrom: away, weight: depth, ...extra });
 
   // --- Regular soldiers ------------------------------------------------------
@@ -51,7 +87,7 @@ export function buildEnemies(ctx: BuildContext, faction: EnemyFaction): EnemySum
     ["marksman", 13],
     ["rocketeer", difficulty >= 2 ? 10 : 0],
   ];
-  const total = enemyCount(ctx.playableLength, difficulty);
+  const total = Math.max(0, enemyCount(ctx.playableLength, difficulty) - reserved);
   for (let i = 0; i < total; i++) {
     const role = rng.weighted(roles);
     const spot =
@@ -59,20 +95,7 @@ export function buildEnemies(ctx: BuildContext, faction: EnemyFaction): EnemySum
         ? place({ weight: (f) => depth(f) * (f.indoor ? 0.3 : 1) * heightBonus(f, ctx.spawn.y) })
         : place();
     if (!spot) continue;
-    const fields: Record<string, unknown> = {
-      type: "character",
-      team: 1,
-      bBot: true,
-      botSkill: skill(),
-      avatar: { ...faction.avatar, facewear: rng.pick(ENEMY_FACEWEAR) },
-      inventory: soldierInventory(ctx, faction, role),
-    };
-    if (difficulty >= 3 && rng.chance(0.3)) fields.grenade = "frag";
-    if (role === "marksman" || rng.chance(0.2)) fields.bHoldPosition = true;
-    else if (spot.floor.x2 - spot.floor.x1 >= 500 && rng.chance(0.25)) {
-      fields.patrol = patrolRoute(ctx, spot);
-    }
-    addAt(ctx, spot, "character", FLOOR_OFFSET, fields, "enemy", role);
+    addSoldier(ctx, faction, spot, role);
     summary.soldiers++;
   }
 

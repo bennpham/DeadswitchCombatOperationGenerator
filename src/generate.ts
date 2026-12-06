@@ -3,23 +3,37 @@
 
 import { IdGen } from "./core/ids";
 import { Rng } from "./core/rng";
-import type { DscMap, Envelope, MapObject, Rect } from "./core/types";
+import type { DscMap, Envelope, GameModeId, MapObject, Rect } from "./core/types";
 import { ENEMY_FACTIONS, type EnemyFaction } from "./catalog/factions";
 import { type MapAnalysis, analyzeMap } from "./map/analyze";
 import { DEFAULT_MOVEMENT, type Movement } from "./map/movement";
 import { Placer } from "./map/placement";
 import { buildAllies } from "./ops/allies";
-import type { BuildContext, Difficulty, Placement } from "./ops/context";
+import type { BuildContext, Difficulty, Placement, SpawnPoint } from "./ops/context";
 import { type EnemySummary, buildEnemies } from "./ops/enemies";
+import { type HostageSummary, buildHostages, defaultHostageCount } from "./ops/hostages";
 import { PLAYER_ROLES, type PlayerRole, describeLoadout, rollLoadout } from "./ops/loadout";
 import { operationName } from "./ops/naming";
 import { type PickupSummary, buildPickups } from "./ops/pickups";
+import type { ReinforcementMode } from "./ops/reinforcements";
+import type { Trigger } from "./ops/triggers";
+
+export const MISSIONS = ["elimination", "hostage"] as const;
+export type Mission = (typeof MISSIONS)[number];
+
+const GAME_MODE: Record<Mission, GameModeId> = { elimination: "op_elimination", hostage: "op_hostage" };
 
 export interface GenerateParams {
   /** A stock map (not modified; it is deep-copied). */
   map: DscMap;
   seed: number;
   difficulty: Difficulty;
+  /** Mission type, or "random" (default "elimination"). */
+  mission?: Mission | "random";
+  /** Hostage rescue: how many hostages (default by difficulty). */
+  hostages?: number;
+  /** Hostage rescue: enemy wave when a hostage is grabbed (default "grab"). */
+  reinforcements?: ReinforcementMode;
   /** Enemy faction id, or "random". */
   faction?: string;
   /** Player role, or "random". */
@@ -45,12 +59,14 @@ export interface GenerateSummary {
   mapId: string;
   seed: number;
   difficulty: Difficulty;
+  mission: Mission;
   faction: string;
   role: PlayerRole;
   side: "left" | "right";
   loadout: string;
   timeLimit: number;
   enemies: EnemySummary;
+  hostages: HostageSummary | null;
   allies: number;
   pickups: PickupSummary;
   reachableFloors: number;
@@ -61,6 +77,8 @@ export interface GenerateResult {
   envelope: Envelope;
   analysis: MapAnalysis;
   placements: Placement[];
+  /** Where triggers spawn things (reinforcements), for validation and the preview. */
+  spawnPoints: SpawnPoint[];
   summary: GenerateSummary;
 }
 
@@ -84,6 +102,10 @@ export function generateOperation(params: GenerateParams): GenerateResult {
     .filter((f) => analysis.reachable.has(f.index))
     .reduce((sum, f) => sum + (f.x2 - f.x1), 0);
 
+  const missionRng = root.fork("mission");
+  const mission: Mission =
+    params.mission === undefined ? "elimination" : params.mission === "random" ? missionRng.pick(MISSIONS) : params.mission;
+  const gameMode = GAME_MODE[mission];
   const faction = pickFaction(root.fork("faction"), params.faction);
   const roleRng = root.fork("role");
   const role: PlayerRole = !params.role || params.role === "random" ? roleRng.pick(PLAYER_ROLES) : params.role;
@@ -91,6 +113,8 @@ export function generateOperation(params: GenerateParams): GenerateResult {
 
   const added: MapObject[] = [];
   const placements: Placement[] = [];
+  const triggers: Trigger[] = [];
+  const spawnPoints: SpawnPoint[] = [];
   const placer = new Placer(analysis, root.fork("placer"));
   const ctxFor = (stream: string): BuildContext => ({
     rng: root.fork(stream),
@@ -98,31 +122,51 @@ export function generateOperation(params: GenerateParams): GenerateResult {
     analysis,
     placer,
     spawn,
+    mapWidth: map.bounds.width,
     difficulty: params.difficulty,
     playableLength,
     objects: added,
     placements,
+    triggers,
+    spawnPoints,
   });
 
-  // Allies first (they want spots by the spawn), then enemies, then pickups.
+  // Allies first (they want spots by the spawn), then mission objects, enemies, pickups.
   const allies = buildAllies(ctxFor("allies"), params.allies ?? 2);
-  const enemies = buildEnemies(ctxFor("enemies"), faction);
+  const hostages =
+    mission === "hostage"
+      ? buildHostages(
+          ctxFor("hostages"),
+          faction,
+          params.hostages ?? defaultHostageCount(params.difficulty),
+          params.reinforcements ?? "grab",
+        )
+      : null;
+  if (hostages && hostages.hostages === 0) throw new Error(`${map.id}: no room for a hostage the player can carry back`);
+  const enemies = buildEnemies(ctxFor("enemies"), faction, hostages?.guards ?? 0);
   const pickups = buildPickups(ctxFor("pickups"), { scavenger: role === "scavenger" });
 
   const enemyTotal = enemies.soldiers + enemies.juggernauts + enemies.bosses + enemies.turrets + enemies.drones;
   const timeLimit =
-    typeof params.timeLimit === "number" ? params.timeLimit : autoTimeLimit(enemyTotal);
+    typeof params.timeLimit === "number" ? params.timeLimit : autoTimeLimit(enemyTotal, hostages?.hostages ?? 0);
 
   const opId = ids.operation();
   const name = operationName(root.fork("name"));
+  const objective =
+    mission === "hostage"
+      ? `Rescue ${hostages!.hostages === 1 ? "the hostage" : `${hostages!.hostages} hostages`} held by ${faction.label} forces and carry them back to the start.`
+      : `Eliminate all ${faction.label} forces.`;
   const description =
-    `Eliminate all ${faction.label} forces. Difficulty ${params.difficulty}/5. ` +
+    `${objective} Difficulty ${params.difficulty}/5. ` +
     `Generated by Deadswitch Combat Operation Generator (seed ${params.seed}).`;
 
   map.objects.push(...added);
   map.id = opId; // the editor stamps the op id onto the embedded map
   map.desc = description;
-  map.gameModeId = "op_elimination";
+  map.gameModeId = gameMode;
+  // The editor writes an empty trigger list once the op has been through its trigger panel;
+  // the user's working hostage export had one, so mirror it there.
+  if (mission === "hostage" || triggers.length > 0) map.triggers = [...((map.triggers as Trigger[] | undefined) ?? []), ...triggers];
 
   const envelope: Envelope = {
     gameVersion: params.gameVersion,
@@ -132,7 +176,7 @@ export function generateOperation(params: GenerateParams): GenerateResult {
       id: opId,
       name,
       description,
-      gameModeID: "op_elimination",
+      gameModeID: gameMode,
       musicId: "music_game_operation",
       settings: { bDisableRespawns: !params.respawns, bAllowNightVision: true, timeLimit },
       player: { position: structuredClone(spawn), loadout },
@@ -144,17 +188,20 @@ export function generateOperation(params: GenerateParams): GenerateResult {
     envelope,
     analysis,
     placements,
+    spawnPoints,
     summary: {
       name,
       mapId: params.map.id,
       seed: params.seed,
       difficulty: params.difficulty,
+      mission,
       faction: faction.id,
       role,
       side,
       loadout: describeLoadout(loadout),
       timeLimit,
       enemies,
+      hostages,
       allies,
       pickups,
       reachableFloors: analysis.reachable.size,
@@ -166,9 +213,9 @@ export function generateOperation(params: GenerateParams): GenerateResult {
 export const MIN_TIME_LIMIT = 1;
 export const MAX_TIME_LIMIT = 60;
 
-/** About 40 s per enemy plus 3 min to get going, rounded up, 8-30 min. */
-export function autoTimeLimit(enemies: number): number {
-  return Math.max(8, Math.min(30, Math.ceil((enemies * 40) / 60 + 3)));
+/** About 40 s per enemy, 2 min per hostage to carry back, plus 3 min to get going; 8-30 min. */
+export function autoTimeLimit(enemies: number, hostages = 0): number {
+  return Math.max(8, Math.min(30, Math.ceil((enemies * 40) / 60 + 3 + hostages * 2)));
 }
 
 function pickFaction(rng: Rng, id: string | undefined): EnemyFaction {

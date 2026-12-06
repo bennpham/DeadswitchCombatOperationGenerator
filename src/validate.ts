@@ -4,7 +4,8 @@
 import type { Envelope, MapObject } from "./core/types";
 import { isKnownItem } from "./catalog/weapons";
 import { type MapAnalysis, yAt } from "./map/analyze";
-import type { Placement } from "./ops/context";
+import type { Placement, SpawnPoint } from "./ops/context";
+import { type Trigger, isSpawnAction } from "./ops/triggers";
 
 const FIXED_LENGTHS: Record<string, Record<string, number>> = {
   flags: { domination: 3, capture_the_flag: 2, headquarters: 3, frontline: 5 },
@@ -12,7 +13,12 @@ const FIXED_LENGTHS: Record<string, Record<string, number>> = {
 };
 const TRIGGER_LINKS = ["interactTriggerId", "playerCollideTriggerId", "killedTriggerId", "tickTriggerId"] as const;
 
-export function validateOperation(env: Envelope, analysis: MapAnalysis, placements: readonly Placement[]): string[] {
+export function validateOperation(
+  env: Envelope,
+  analysis: MapAnalysis,
+  placements: readonly Placement[],
+  spawnPoints: readonly SpawnPoint[] = [],
+): string[] {
   const errors: string[] = [];
   const err = (msg: string) => errors.push(msg);
   const { data } = env;
@@ -43,8 +49,13 @@ export function validateOperation(env: Envelope, analysis: MapAnalysis, placemen
     seen.add(o.id);
   }
 
-  // Trigger links resolve (universal_* are built into the game).
-  const triggerIds = new Set((map.triggers ?? []).map((t) => (t as { id: string }).id));
+  // Unique trigger ids; links resolve (universal_* are built into the game).
+  const triggers = (map.triggers ?? []) as Trigger[];
+  const triggerIds = new Set<string>();
+  for (const t of triggers) {
+    if (triggerIds.has(t.id)) err(`duplicate trigger id "${t.id}"`);
+    triggerIds.add(t.id);
+  }
   for (const o of map.objects) {
     for (const key of TRIGGER_LINKS) {
       const ref = o[key];
@@ -87,10 +98,36 @@ export function validateOperation(env: Envelope, analysis: MapAnalysis, placemen
       if (o.team !== 1 || o.bBot !== true) err(`enemy ${o.id} must be team 1 with bBot`);
     }
     if (p.kind === "ally" && o.team !== 0) err(`ally ${o.id} must be team 0`);
+    if (p.kind === "hostage") {
+      if (o.team !== 0 || o.bHostage !== true) err(`hostage ${o.id} must be team 0 with bHostage`);
+      if (!analysis.canReturn.has(floor.index)) err(`hostage ${o.id} can't be carried back to the spawn`);
+    }
   }
 
-  if (data.gameModeID === "op_elimination" && !map.objects.some((o) => o.team === 1)) {
-    err("op_elimination needs at least one enemy");
+  // Spawned by triggers: known items, enemy team rules, and a position on a reachable floor.
+  for (const sp of spawnPoints) {
+    const floor = analysis.floors[sp.floorIndex];
+    if (!floor || !analysis.reachable.has(floor.index)) err(`spawn point (${sp.x}, ${sp.y}) is not on a reachable floor`);
+    else if (Math.abs(sp.y - (yAt(floor, sp.x) - sp.offset)) > 1 || sp.x < floor.x1 - 1 || sp.x > floor.x2 + 1) {
+      err(`spawn point (${sp.x}, ${sp.y}) is off its floor`);
+    }
+  }
+  for (const t of triggers) {
+    for (const a of t.actions ?? []) {
+      if (!isSpawnAction(a)) continue;
+      const o = a.gameEvent as unknown as MapObject;
+      for (const id of itemIds(o)) if (!isKnownItem(id)) err(`trigger ${t.id} spawns unknown item "${id}"`);
+      if (o.type === "character" && o.bBot === true && o.team !== 1) err(`trigger ${t.id} spawns a bot that isn't team 1`);
+      const pos = o.position;
+      if (!pos || !spawnPoints.some((sp) => sp.x === pos.x && sp.y === pos.y)) {
+        err(`trigger ${t.id} spawns at (${pos?.x}, ${pos?.y}), which is not a checked spawn point`);
+      }
+    }
+  }
+
+  if (!map.objects.some((o) => o.team === 1)) err(`${data.gameModeID} needs at least one enemy`);
+  if (data.gameModeID === "op_hostage" && !map.objects.some((o) => o.bHostage === true)) {
+    err("op_hostage needs at least one hostage");
   }
   return errors;
 }

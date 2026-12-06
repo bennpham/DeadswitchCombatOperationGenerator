@@ -2,7 +2,11 @@
 
 A random co-op **Operation** generator for [Deadswitch Combat](https://store.steampowered.com/app/3408170/), in the spirit of Door Kickers' random ops. You pick a map, a difficulty, an enemy faction and your role. It writes an operation `.json` that you open with the in-game editor. Random and stitched maps are planned for later.
 
-**Status:** M1. It generates "kill every enemy" operations (`op_elimination`) on the stock maps, with enemies, allies, a starting loadout, and weapons and ammo to find.
+**Status:** M2 in progress. It generates two mission types on the stock maps:
+- "kill every enemy" (`op_elimination`)
+- hostage rescue (`op_hostage`)
+
+Every op comes with enemies, allies, a starting loadout, weapons and ammo to find, and a match timer.
 
 ## Setup
 
@@ -26,6 +30,9 @@ npm run gen -- --help
 
 | Option | Values | Default |
 |---|---|---|
+| `--mission` | `elimination` (kill everyone), `hostage` (carry the hostages back to your start), `random` | `random` |
+| `--hostages` | 1–4 hostages for `hostage` missions | 1, or 2 on difficulty 4–5 |
+| `--reinforcements` | `grab` (enemy wave when you pick a hostage up), `zone` (wave when you reach the hostage), `off` | `grab` |
 | `--map` | `random`, or a map id such as `map_warehouse`, `map_battleship`, `map_siege` | `random` |
 | `--difficulty` | 1–5 (enemy count, skill, juggernauts, boss, turrets, drones, ammo) | 3 |
 | `--faction` | `militia`, `spetsnaz`, `opfor`, `random` | `random` |
@@ -43,6 +50,7 @@ The output goes to `out/`:
   - red dots: enemies
   - magenta: juggernauts and the boss
   - orange: turrets and drones
+  - white: hostages; dashed red rings: where reinforcements spawn
   - blue: allies
   - yellow: weapons
   - lime: ammo

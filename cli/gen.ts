@@ -1,6 +1,7 @@
 // Generate random operations.
 //
-//   npm run gen -- [--map map_warehouse|random] [--difficulty 1-5] [--faction militia|spetsnaz|opfor|random]
+//   npm run gen -- [--mission elimination|hostage|random] [--hostages N] [--reinforcements grab|zone|off]
+//                  [--map map_warehouse|random] [--difficulty 1-5] [--faction militia|spetsnaz|opfor|random]
 //                  [--role assault|cqb|marksman|support|demolitions|scavenger|random] [--allies 2]
 //                  [--side left|right|random] [--respawns] [--time-limit auto|minutes]
 //                  [--seed 123] [--count 1] [--out out] [--no-preview]
@@ -14,7 +15,9 @@ import { randomInt } from "node:crypto";
 import { parseArgs } from "node:util";
 import { GAME_VERSION } from "../src/catalog/items.generated";
 import { ENEMY_FACTIONS } from "../src/catalog/factions";
-import { MAX_TIME_LIMIT, MIN_TIME_LIMIT, generateOperation, reachableShare } from "../src/generate";
+import { MAX_TIME_LIMIT, MIN_TIME_LIMIT, MISSIONS, type Mission, generateOperation, reachableShare } from "../src/generate";
+import { MAX_HOSTAGES } from "../src/ops/hostages";
+import { REINFORCEMENT_MODES, type ReinforcementMode } from "../src/ops/reinforcements";
 import type { Difficulty } from "../src/ops/context";
 import { PLAYER_ROLES, type PlayerRole } from "../src/ops/loadout";
 import { renderSvg } from "../src/preview/svg";
@@ -26,6 +29,9 @@ const MIN_REACHABLE_SHARE = 0.5;
 
 const { values } = parseArgs({
   options: {
+    mission: { type: "string", default: "random" },
+    hostages: { type: "string" },
+    reinforcements: { type: "string", default: "grab" },
     map: { type: "string", default: "random" },
     difficulty: { type: "string", default: "3" },
     faction: { type: "string", default: "random" },
@@ -59,6 +65,16 @@ if (values.faction !== "random" && !ENEMY_FACTIONS.some((f) => f.id === values.f
   fail(`--faction must be one of: random, ${ENEMY_FACTIONS.map((f) => f.id).join(", ")}`);
 }
 if (!["left", "right", "random"].includes(values.side)) fail("--side must be left, right or random");
+if (values.mission !== "random" && !MISSIONS.includes(values.mission as Mission)) {
+  fail(`--mission must be one of: random, ${MISSIONS.join(", ")}`);
+}
+const hostages = values.hostages === undefined ? undefined : Number(values.hostages);
+if (hostages !== undefined && (!Number.isInteger(hostages) || hostages < 1 || hostages > MAX_HOSTAGES)) {
+  fail(`--hostages must be 1-${MAX_HOSTAGES}`);
+}
+if (!REINFORCEMENT_MODES.includes(values.reinforcements as ReinforcementMode)) {
+  fail(`--reinforcements must be one of: ${REINFORCEMENT_MODES.join(", ")}`);
+}
 const timeLimitArg = values["time-limit"];
 const timeLimit = timeLimitArg === "auto" ? "auto" : Number(timeLimitArg);
 if (timeLimit !== "auto" && (!Number.isInteger(timeLimit) || timeLimit < MIN_TIME_LIMIT || timeLimit > MAX_TIME_LIMIT)) {
@@ -92,6 +108,9 @@ for (let i = 0; i < count; i++) {
     map: loadMap(mapId),
     seed,
     difficulty: difficulty as Difficulty,
+    mission: values.mission as Mission | "random",
+    ...(hostages !== undefined ? { hostages } : {}),
+    reinforcements: values.reinforcements as ReinforcementMode,
     faction: values.faction,
     role: values.role as PlayerRole | "random",
     allies,
@@ -102,7 +121,7 @@ for (let i = 0; i < count; i++) {
     gameVersion: GAME_VERSION,
   });
 
-  const errors = validateOperation(result.envelope, result.analysis, result.placements);
+  const errors = validateOperation(result.envelope, result.analysis, result.placements, result.spawnPoints);
   if (errors.length > 0) {
     console.error(`Seed ${seed} on ${mapId} failed validation:\n  ${errors.join("\n  ")}`);
     process.exitCode = 1;
@@ -118,6 +137,7 @@ for (let i = 0; i < count; i++) {
       const o = result.envelope.data.map.objects.find((x) => x.id === p.id)!;
       return { x: o.position.x, y: o.position.y, kind: p.kind, ...(p.label ? { label: p.label } : {}) };
     });
+    for (const sp of result.spawnPoints) markers.push({ x: sp.x, y: sp.y, kind: "reinforcement", label: sp.label });
     const svg = renderSvg(result.envelope.data.map, result.analysis, {
       markers,
       playerSpawn: result.envelope.data.player.position,
@@ -129,7 +149,9 @@ for (let i = 0; i < count; i++) {
   const e = s.enemies;
   console.log(
     [
-      `${s.name}  (${mapId}, difficulty ${s.difficulty}, seed ${seed}, start ${s.side}, ${s.timeLimit} min)`,
+      `${s.name}  (${s.mission}, ${mapId}, difficulty ${s.difficulty}, seed ${seed}, start ${s.side}, ${s.timeLimit} min)`,
+      ...(s.hostages ? [`  Rescue:   ${s.hostages.hostages} hostage(s), ${s.hostages.guards} guards. Carry them back to your start point.` +
+        (s.hostages.reinforcements ? `\n            Grabbing a hostage calls in reinforcements (${s.hostages.reinforcements} soldiers in all, ${values.reinforcements} trigger).` : "")] : []),
       `  Enemies:  ${e.soldiers} ${s.faction} soldiers` +
         (e.juggernauts ? `, ${e.juggernauts} juggernaut(s)` : "") +
         (e.bosses ? `, ${e.bosses} alpha juggernaut` : "") +

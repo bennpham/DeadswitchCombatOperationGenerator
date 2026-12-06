@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { analyzeMap } from "../src/map/analyze";
-import { testMap } from "./fixtures";
+import { dropMap, testMap } from "./fixtures";
 
 function floorsOf(withLadder: boolean) {
   const map = testMap({ withLadder });
@@ -42,5 +42,15 @@ describe("analyzeMap", () => {
 
   it("ignores the wall's 40px top (too short to stand on)", () => {
     expect(floorsOf(true).byShape("wall").length).toBe(0);
+  });
+
+  it("treats drops as one-way: reachable, but no way back", () => {
+    const map = dropMap();
+    const a = analyzeMap(map, map.teamSpawns[0]);
+    const low = a.floors.find((f) => f.shapeId === "low")!;
+    const high = a.floors.find((f) => f.shapeId === "high")!;
+    expect(a.reachable.has(low.index)).toBe(true);
+    expect(a.canReturn.has(low.index)).toBe(false);
+    expect(a.canReturn.has(high.index)).toBe(true);
   });
 });

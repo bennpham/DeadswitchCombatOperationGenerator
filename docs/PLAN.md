@@ -94,7 +94,17 @@ The original M1 sketch:
 - Triggers (start message, kill counter) come in M2 with the `mission` mode templates.
 - **Done when:** a generated op loads in the editor and plays to a win. (Golden-file tests against stock ops were dropped: tests may not read the game folder, and the user's exports can't be committed. Generated output is compared to the export's structure by hand instead.)
 
-### M2: Mission templates and modifiers
+### M2: Mission templates and modifiers (in progress)
+
+Done so far:
+- **Hostage rescue** (`src/ops/hostages.ts`, `--mission hostage`):
+  - uses the game's own `op_hostage` mode, so no triggers
+  - hostages sit deep in the map, preferring indoor spots, each with 2–3 guards
+  - they only go on floors the player can carry them back from: `MapAnalysis.canReturn`, because drops are one-way
+  - **reinforcements** (`src/ops/reinforcements.ts`, the first triggers, through the typed builders in `src/ops/triggers.ts`): grabbing a hostage runs a one-shot trigger that shows a message and spawns a wave of 2–6 faction soldiers at one or two points off screen from every hostage. Spawn points are checked like placements (`GenerateResult.spawnPoints`). Verified in game (Northern Bulwark, 3 hostages): grabbing a hostage shows the message and spawns the wave, and every hostage has to be brought back to win. `--reinforcements zone` is an untested alternative.
+- `--mission random` (the CLI default) picks between elimination and hostage rescue.
+
+The original M2 sketch:
 - Missions: Hostage, VIP Assassination, VIP Escort, Sabotage, Intel + Exfil, Defend, Survival.
 - Modifiers: night, weather, FOW, time limit, reinforcements, scavenger.
 - Difficulty expressions (`{game.difficulty}`) on health, count and quota.

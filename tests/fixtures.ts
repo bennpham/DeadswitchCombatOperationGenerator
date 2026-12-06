@@ -50,6 +50,17 @@ export function testMap(opts: { withLadder?: boolean } = {}): DscMap {
   };
 }
 
+/** High ledge (top y=280, the spawn) dropping 200 px onto low ground with no way back up. */
+export function dropMap(): DscMap {
+  const map = testMap({ withLadder: false });
+  map.objects = [shape("high", -1000, 300, 2000, 40), shape("low", 1000, 500, 2000, 40)];
+  map.teamSpawns = [
+    { x: -1600, y: 200, width: 300, height: 120 },
+    { x: 1600, y: 400, width: 300, height: 120 },
+  ];
+  return map;
+}
+
 function p(x: number) {
   return { x, y: 440 };
 }

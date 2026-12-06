@@ -2,9 +2,10 @@ import type { IdGen } from "../core/ids";
 import type { Rng } from "../core/rng";
 import type { MapObject, Rect } from "../core/types";
 import type { FLOOR_OFFSET } from "../catalog/offsets";
-import type { MapAnalysis } from "../map/analyze";
+import type { Floor, MapAnalysis } from "../map/analyze";
 import type { Placer, Spot } from "../map/placement";
 import type { MarkerKind } from "../preview/svg";
+import type { Trigger } from "./triggers";
 
 export type Difficulty = 1 | 2 | 3 | 4 | 5;
 
@@ -18,17 +19,29 @@ export interface Placement {
   label?: string;
 }
 
+/** A position a trigger spawns something at (not a map object), for validation and preview. */
+export interface SpawnPoint {
+  x: number;
+  y: number;
+  floorIndex: number;
+  offset: number;
+  label: string;
+}
+
 export interface BuildContext {
   rng: Rng;
   ids: IdGen;
   analysis: MapAnalysis;
   placer: Placer;
   spawn: Rect;
+  mapWidth: number;
   difficulty: Difficulty;
   /** Total length (px) of reachable floor: a proxy for how big the playable area is. */
   playableLength: number;
   objects: MapObject[];
   placements: Placement[];
+  triggers: Trigger[];
+  spawnPoints: SpawnPoint[];
 }
 
 /** Put a prepared object on a spot and record it. */
@@ -54,6 +67,14 @@ export function addAt(
   ctx.objects.push(obj);
   ctx.placements.push({ id, kind, floorIndex: spot.floor.index, offset, ...(label ? { label } : {}) });
   return obj;
+}
+
+/**
+ * Placement weight that grows with distance from the player spawn (0.35 next to it, 1.35
+ * from 4000 px away), so the fight builds as you advance.
+ */
+export function depthWeight(ctx: BuildContext): (f: Floor) => number {
+  return (f) => 0.35 + Math.min(1, Math.abs((f.x1 + f.x2) / 2 - ctx.spawn.x) / 4000);
 }
 
 export function round(n: number): number {

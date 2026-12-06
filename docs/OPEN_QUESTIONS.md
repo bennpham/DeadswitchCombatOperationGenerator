@@ -16,6 +16,12 @@ These are things the files alone could not settle. Most can be answered by build
    - **Play `Battleship_test.json` to the end:** does the game declare a win when every enemy is dead, including the turret, the drones, the infestor and the neutral dummy (`team:-1`)?
    - Does it add its own objective text or HUD?
    - Do `op_hostage`, `op_bomb` and `op_assassination` also work without triggers? Try `op_assassination` with the VIP preset.
+4b. **Hostage rescue details.** `op_hostage` works without triggers: pick the hostage up and carry them to the start point (confirmed). Still to check with a generated hostage op:
+   - ~~With 2+ hostages, must all of them be brought back?~~ **Yes** (user playtest, 2026-12-05).
+   - Does a hostage dying fail the mission?
+   - Can you climb ladders and jump while carrying a hostage? The generator assumes yes.
+   - ~~Does picking up a hostage fire its `interactTriggerId`?~~ **Yes**: in Northern Bulwark the message showed and the extra soldiers spawned (2026-12-05). `--reinforcements zone` (sensor box) is still untested.
+4c. **Unfinished trigger in `Operation_thunder_tempest_hostage_rein.json`:** event `{eventId:19, type:11}`, condition `{game.state} == 3`, action `{eventId:21}` (spawn object, left empty). Ask the user which event and condition names the trigger editor showed. That decodes event 19/11 and the `game.state` values.
 5. ~~**Friendly units and hostages.**~~ **Mostly answered by the second `Battleship_test.json` export:** a hostage is a `character` with `bHostage:true`; allies are plain `team:0` characters with a faction avatar; empty vehicles get crewed by bots on their own. See FORMAT.md §3.3 and §5.2.
    - In `op_elimination` a hostage just stands still and does nothing (user playtest), so **the generator should not place hostages in elimination ops**. They only belong in `op_hostage` or in a scripted `mission` with rescue triggers.
    - Still open: does `op_hostage` use `bHostage` characters without triggers (do they follow you once interacted with?), and where is its rescue zone set? Look in the operation settings with the game mode set to `op_hostage`.

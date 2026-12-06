@@ -53,7 +53,9 @@ This is a reverse-engineered reference, built from game version `0.1.21-beta.3` 
 
 | Field | Type | Values seen |
 |---|---|---|
-| `gameModeID` | string | `mission` (scripted: win and loss come **only** from triggers) or `op_elimination` (built-in "kill every enemy" mode that needs **no triggers**; ✅ the user's `Battleship_test.json` export uses it with no `triggers` key at all). The bundle also lists `op_bomb`, `op_hostage` and `op_assassination` 🟡 |
+| `gameModeID` | string | `mission` (scripted: win and loss come **only** from triggers), `op_elimination` (built-in "kill every enemy" mode that needs **no triggers** ✅, played to a win), or `op_hostage` (built-in hostage rescue, also **no triggers** ✅; see below). The bundle also lists `op_bomb` and `op_assassination` 🟡 |
+
+**`op_hostage`** ✅ (user playtest, `Operation_thunder_tempest_rescue.json`): change both game-mode fields to `op_hostage` and place one or more `bHostage` characters (§5.2). There is no rescue-zone object: the player interacts with the hostage to **pick them up**, carries them **back to the player start point**, and the mission is accomplished. The editor also wrote `"triggers": []`. Not yet known: whether every enemy must also die (apparently not), what happens if a hostage dies, and whether several hostages all have to be brought back.
 | `musicId` | string | `music_game_operation`, `music_game_battlezone`, `music_game_battlezone_2`, `music_game_3`, `music_game_campaign`, `music_game_round`, `music_game_start_2`, `music_game_survival_boss` |
 | `packId` | string? | `pack1`, `pack2`, `campaign`, `premium` (stock only) |
 | `settings` | object | See §1.2 |
@@ -256,7 +258,7 @@ Any obstacle or shape can become an interactable. These fields can be set from t
 - `isSensor`
 
 **Fields that link an object to a trigger:**
-- `interactTriggerId`: fires when the object is used.
+- `interactTriggerId`: fires when the object is used. On a `bHostage` character it fires when a player picks the hostage up (confirmed in game).
 - `playerCollideTriggerId`: fires when a player touches it. Used for evac zones.
 - `killedTriggerId`: fires when the object is destroyed.
 - `tickTriggerId`: fires on every tick. Usually set at runtime through action 23.
@@ -382,7 +384,22 @@ trigger_win       event 15/28 id:obj_1 bComplete → 9 result:1 condition:5 winn
 
 **Interact objective:** an obstacle with `bInteractable`, `interactTime`, `uses:1` and `interactTriggerId`. Its trigger runs `15/28 bComplete`.
 
-**Waves:** a batch of action `21` character spawns with staggered `delay`. Alternatively, toggle a `spawner` with `23 data:{bDisableSpawns:false}`.
+**Waves:** a batch of action `21` character spawns with staggered `delay`. Alternatively, toggle a `spawner` with `23 data:{bDisableSpawns:false}`. The spawned object's fields go inline in `gameEvent` next to `eventId`, with no `id` needed. From `op_power_outage` `trigger_escape`:
+```json
+{"delay":0,"gameEvent":{"eventId":21,"type":"character","bBot":true,"bRequireLOS":true,"bExplore":true,"team":1,
+ "botSkill":"{game.difficulty + 1}","zombieType":"zombie_armored","healthMultiplier":"{game.difficulty}",
+ "bCanInvestigate":true,"position":{"x":-1315,"y":1000}}}
+```
+`position` is in the same map pixels as every object (§2.2): origin at the map centre, y down, the character's centre. A character standing on a floor whose top is at `y` goes at `y - 75`.
+
+**Sensor zone** (fires when a player walks in), from `op_tutorial` `shape_aim`:
+```json
+{"type":"shape","width":519,"height":221,"texture":"water","bHidden":true,"id":"shape_aim","position":{"x":0,"y":0},
+ "bPlatform":true,"bExcludeFromNodeGeneration":true,"angle":0,"layer":1,"playerCollideTriggerId":"trigger_tutorial_aim","isSensor":true}
+```
+Its trigger has `numExecutions:1` and `event:{eventId:null}` (manual). Stock triggers often end with action `22 id:"{event.id}"` to remove the zone.
+
+**Hostage reinforcements** ✅ (generator, `src/ops/reinforcements.ts`; playtested 2026-12-05 in Northern Bulwark: the message showed and the wave spawned): each hostage gets `interactTriggerId:"trigger_hostage_<id>"` → a manual `numExecutions:1` trigger with a `25/3` message and a wave of `21` faction soldiers spawned off screen. Picking up a hostage fires its `interactTriggerId`, the same way using a crate does. `--reinforcements zone` uses a sensor zone around the hostage instead.
 
 **Timer:** chain `delay` values, or use an event-5 tick with conditions on a var.
 
