@@ -74,7 +74,7 @@ export interface Loadout {
   equipment: string | null;
 }
 
-export type GameModeId = "op_elimination" | "op_hostage" | "mission";
+export type GameModeId = "op_elimination" | "op_hostage" | "op_assassination" | "mission";
 
 export interface OperationData {
   id: string;

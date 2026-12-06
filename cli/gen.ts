@@ -1,7 +1,7 @@
 // Generate random operations.
 //
-//   npm run gen -- [--mission elimination|hostage|random] [--hostages N] [--reinforcements grab|zone|off]
-//                  [--ambushes auto|0-5]
+//   npm run gen -- [--mission elimination|hostage|assassination|random] [--hostages N] [--reinforcements grab|zone|off]
+//                  [--ambushes auto|0-5] [--enemy-health 1] [--ally-health 1]
 //                  [--map map_warehouse|random] [--difficulty 1-5] [--faction militia|spetsnaz|opfor|random]
 //                  [--role assault|cqb|marksman|support|demolitions|scavenger|random] [--allies 2]
 //                  [--side left|right|random] [--respawns] [--time-limit auto|minutes]
@@ -16,7 +16,7 @@ import { randomInt } from "node:crypto";
 import { parseArgs } from "node:util";
 import { GAME_VERSION } from "../src/catalog/items.generated";
 import { ENEMY_FACTIONS } from "../src/catalog/factions";
-import { MAX_TIME_LIMIT, MIN_TIME_LIMIT, MISSIONS, type Mission, generateOperation, reachableShare } from "../src/generate";
+import { MAX_TIME_LIMIT, MIN_TIME_LIMIT, isValidHealthMult, MISSIONS, type Mission, generateOperation, reachableShare } from "../src/generate";
 import { MAX_HOSTAGES } from "../src/ops/hostages";
 import { MAX_AMBUSHES } from "../src/ops/ambushes";
 import { REINFORCEMENT_MODES, type ReinforcementMode } from "../src/ops/reinforcements";
@@ -35,6 +35,8 @@ const { values } = parseArgs({
     hostages: { type: "string" },
     reinforcements: { type: "string", default: "grab" },
     ambushes: { type: "string", default: "auto" },
+    "enemy-health": { type: "string", default: "1" },
+    "ally-health": { type: "string", default: "1" },
     map: { type: "string", default: "random" },
     difficulty: { type: "string", default: "3" },
     faction: { type: "string", default: "random" },
@@ -82,9 +84,11 @@ const ambushes = values.ambushes === "auto" ? "auto" : Number(values.ambushes);
 if (ambushes !== "auto" && (!Number.isInteger(ambushes) || ambushes < 0 || ambushes > MAX_AMBUSHES)) {
   fail(`--ambushes must be "auto" or 0-${MAX_AMBUSHES}`);
 }
-if (values.mission === "elimination" && typeof ambushes === "number" && ambushes > 0) {
-  console.warn("Note: --ambushes is ignored for elimination missions (only hostage missions get ambushes).");
+if ((values.mission === "elimination" || values.mission === "assassination") && typeof ambushes === "number" && ambushes > 0) {
+  console.warn(`Note: --ambushes is ignored for ${values.mission} missions (only hostage missions get ambushes).`);
 }
+const enemyHealth = healthMult("--enemy-health", values["enemy-health"]);
+const allyHealth = healthMult("--ally-health", values["ally-health"]);
 const timeLimitArg = values["time-limit"];
 const timeLimit = timeLimitArg === "auto" ? "auto" : Number(timeLimitArg);
 if (timeLimit !== "auto" && (!Number.isInteger(timeLimit) || timeLimit < MIN_TIME_LIMIT || timeLimit > MAX_TIME_LIMIT)) {
@@ -122,6 +126,8 @@ for (let i = 0; i < count; i++) {
     ...(hostages !== undefined ? { hostages } : {}),
     reinforcements: values.reinforcements as ReinforcementMode,
     ambushes,
+    enemyHealth,
+    allyHealth,
     faction: values.faction,
     role: values.role as PlayerRole | "random",
     allies,
@@ -168,6 +174,8 @@ for (let i = 0; i < count; i++) {
         (e.bosses ? `, ${e.bosses} alpha juggernaut` : "") +
         (e.turrets ? `, ${e.turrets} sentry turret(s)` : "") +
         (e.drones ? `, ${e.drones} drone(s)` : ""),
+      ...(s.assassination ? [`  Target:   the VIP, ${s.assassination.bodyguards} bodyguards. Kill the VIP to win.`] : []),
+      ...(enemyHealth !== 1 || allyHealth !== 1 ? [`  Health:   enemies x${enemyHealth}, allies x${allyHealth}`] : []),
       ...(s.ambushes.zones ? [`  Ambushes: ${s.ambushes.zones} trigger zone(s), ${s.ambushes.soldiers} soldiers in all`] : []),
       `  You:      ${s.role} — ${s.loadout}` + (s.allies ? `  (+${s.allies} allies)` : ""),
       `  Pickups:  crates [${s.pickups.weaponCrates.join(", ")}], loose [${s.pickups.looseWeapons.join(", ")}], ` +
@@ -175,6 +183,12 @@ for (let i = 0; i < count; i++) {
       ...written.map((f) => `  -> ${path.relative(ROOT, f)}`),
     ].join("\n"),
   );
+}
+
+function healthMult(flag: string, v: string): number {
+  const n = Number(v);
+  if (!isValidHealthMult(n)) fail(`${flag} must be a multiplier above 0 (1 = normal, 0.5 = half, 2 = double)`);
+  return n;
 }
 
 function fail(msg: string): never {

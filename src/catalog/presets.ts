@@ -126,3 +126,30 @@ export const DRONE_RCXD = {
   bRespawn: false,
   scale: 1,
 } as const;
+
+/**
+ * "VIP" preset: the target in op_assassination. Killing it ends the mission with a win (user
+ * playtest, thunder_tempest_assasin.json). Copied from Battleship_test.json.
+ */
+export const VIP = {
+  type: "character",
+  team: 1,
+  bBot: true,
+  bVIP: true,
+  health: 500,
+  bDisableInventory: true,
+  botSkill: 3,
+  avatar: {
+    hair: "hair0000",
+    torso: "torso0029",
+    hands: "hand_tac",
+    legs: "legs_jeans",
+    vest: "vest0000",
+    hairColor: 14270597,
+    eyeColor: 1403335,
+  },
+  inventory: [{ id: "p320", attachments: { barrel: "barrel0009", mag: "mag0001" } }, { id: "flare_gun" }],
+  melee: "none",
+  grenade: "smoke",
+  equipment: "kevlar",
+} as const;

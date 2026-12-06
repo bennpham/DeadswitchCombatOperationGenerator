@@ -10,6 +10,7 @@ import { DEFAULT_MOVEMENT, type Movement } from "./map/movement";
 import { Placer } from "./map/placement";
 import { buildAllies } from "./ops/allies";
 import { type AmbushSummary, buildAmbushes, defaultAmbushCount } from "./ops/ambushes";
+import { type AssassinationSummary, buildAssassination } from "./ops/assassination";
 import type { BuildContext, Difficulty, Placement, SpawnPoint } from "./ops/context";
 import { type EnemySummary, buildEnemies } from "./ops/enemies";
 import { type HostageSummary, buildHostages, defaultHostageCount } from "./ops/hostages";
@@ -17,12 +18,24 @@ import { PLAYER_ROLES, type PlayerRole, describeLoadout, rollLoadout } from "./o
 import { operationName } from "./ops/naming";
 import { type PickupSummary, buildPickups } from "./ops/pickups";
 import type { ReinforcementMode } from "./ops/reinforcements";
-import type { Trigger } from "./ops/triggers";
+import { type Trigger, isSpawnAction } from "./ops/triggers";
 
-export const MISSIONS = ["elimination", "hostage"] as const;
+export const MISSIONS = ["elimination", "hostage", "assassination"] as const;
 export type Mission = (typeof MISSIONS)[number];
 
-const GAME_MODE: Record<Mission, GameModeId> = { elimination: "op_elimination", hostage: "op_hostage" };
+const GAME_MODE: Record<Mission, GameModeId> = {
+  elimination: "op_elimination",
+  hostage: "op_hostage",
+  assassination: "op_assassination",
+};
+
+/** Modes known to load and run with spawn triggers (op_elimination does not; see FORMAT.md §6). */
+export const SPAWN_TRIGGER_MODES: readonly GameModeId[] = ["op_hostage", "mission"];
+
+/** A health multiplier can be any positive number (0.01 = one-shot everything, 10 = bullet sponges). */
+export function isValidHealthMult(n: unknown): n is number {
+  return typeof n === "number" && Number.isFinite(n) && n > 0;
+}
 
 export interface GenerateParams {
   /** A stock map (not modified; it is deep-copied). */
@@ -40,6 +53,10 @@ export interface GenerateParams {
    * Hostage missions only: ignored for elimination.
    */
   ambushes?: number | "auto";
+  /** Multiplies enemy hit points (healthMultiplier on every enemy character). Default 1. */
+  enemyHealth?: number;
+  /** Multiplies friendly AI hit points (allies, not hostages). Default 1. */
+  allyHealth?: number;
   /** Enemy faction id, or "random". */
   faction?: string;
   /** Player role, or "random". */
@@ -73,6 +90,7 @@ export interface GenerateSummary {
   timeLimit: number;
   enemies: EnemySummary;
   hostages: HostageSummary | null;
+  assassination: AssassinationSummary | null;
   ambushes: AmbushSummary;
   allies: number;
   pickups: PickupSummary;
@@ -150,14 +168,21 @@ export function generateOperation(params: GenerateParams): GenerateResult {
         )
       : null;
   if (hostages && hostages.hostages === 0) throw new Error(`${map.id}: no room for a hostage the player can carry back`);
-  const enemies = buildEnemies(ctxFor("enemies"), faction, hostages?.guards ?? 0);
+  const assassination = mission === "assassination" ? buildAssassination(ctxFor("assassination"), faction) : null;
+  if (mission === "assassination" && !assassination) throw new Error(`${map.id}: no room for the VIP`);
+  const enemies = buildEnemies(ctxFor("enemies"), faction, (hostages?.guards ?? 0) + (assassination?.bodyguards ?? 0));
   const hostagePoints = added.filter((o) => o.bHostage === true).map((o) => o.position);
-  // op_elimination ends when its enemy count hits zero and failed to load with spawn triggers
-  // (Silent Bulwark), so ambushes are for hostage missions only.
-  const ambushCount =
-    mission === "elimination" ? 0 : typeof params.ambushes === "number" ? params.ambushes : defaultAmbushCount(params.difficulty);
+  // op_elimination failed to load with spawn triggers (Silent Bulwark), and op_assassination is
+  // untested with them, so ambushes are for modes known to take them (hostage).
+  const ambushCount = !SPAWN_TRIGGER_MODES.includes(gameMode)
+    ? 0
+    : typeof params.ambushes === "number"
+      ? params.ambushes
+      : defaultAmbushCount(params.difficulty);
   const ambushes = buildAmbushes(ctxFor("ambushes"), faction, ambushCount, hostagePoints);
   const pickups = buildPickups(ctxFor("pickups"), { scavenger: role === "scavenger" });
+
+  applyHealth(added, triggers, placements, params.enemyHealth ?? 1, params.allyHealth ?? 1);
 
   const enemyTotal =
     enemies.soldiers + enemies.juggernauts + enemies.bosses + enemies.turrets + enemies.drones +
@@ -170,7 +195,9 @@ export function generateOperation(params: GenerateParams): GenerateResult {
   const objective =
     mission === "hostage"
       ? `Rescue ${hostages!.hostages === 1 ? "the hostage" : `${hostages!.hostages} hostages`} held by ${faction.label} forces and carry them back to the start.`
-      : `Eliminate all ${faction.label} forces.`;
+      : mission === "assassination"
+        ? `Assassinate the VIP protected by ${faction.label} forces.`
+        : `Eliminate all ${faction.label} forces.`;
   const description =
     `${objective} Difficulty ${params.difficulty}/5. ` +
     `Generated by Deadswitch Combat Operation Generator (seed ${params.seed}).`;
@@ -181,7 +208,7 @@ export function generateOperation(params: GenerateParams): GenerateResult {
   map.gameModeId = gameMode;
   // The editor writes an empty trigger list once the op has been through its trigger panel;
   // the user's working hostage export had one, so mirror it there.
-  if (mission === "hostage" || triggers.length > 0) map.triggers = [...((map.triggers as Trigger[] | undefined) ?? []), ...triggers];
+  if (mission !== "elimination" || triggers.length > 0) map.triggers = [...((map.triggers as Trigger[] | undefined) ?? []), ...triggers];
 
   const envelope: Envelope = {
     gameVersion: params.gameVersion,
@@ -217,6 +244,7 @@ export function generateOperation(params: GenerateParams): GenerateResult {
       timeLimit,
       enemies,
       hostages,
+      assassination,
       ambushes,
       allies,
       pickups,
@@ -232,6 +260,27 @@ export const MAX_TIME_LIMIT = 60;
 /** About 40 s per enemy, 2 min per hostage to carry back, plus 3 min to get going; 8-30 min. */
 export function autoTimeLimit(enemies: number, hostages = 0): number {
   return Math.max(8, Math.min(30, Math.ceil((enemies * 40) / 60 + 3 + hostages * 2)));
+}
+
+/**
+ * Scales hit points through healthMultiplier (the field stock op_power_outage uses), so it works
+ * on top of each character's own health. Only written when it isn't 1, so default ops don't change.
+ */
+function applyHealth(objects: MapObject[], triggers: Trigger[], placements: Placement[], enemy: number, ally: number): void {
+  const allyIds = new Set(placements.filter((p) => p.kind === "ally").map((p) => p.id));
+  const scale = (o: Record<string, unknown>, mult: number) => {
+    if (mult !== 1) o.healthMultiplier = mult;
+  };
+  for (const o of objects) {
+    if (o.type !== "character") continue;
+    if (o.team === 1) scale(o, enemy);
+    else if (allyIds.has(o.id)) scale(o, ally);
+  }
+  for (const t of triggers) {
+    for (const a of t.actions) {
+      if (isSpawnAction(a) && a.gameEvent.type === "character" && a.gameEvent.team === 1) scale(a.gameEvent, enemy);
+    }
+  }
 }
 
 function pickFaction(rng: Rng, id: string | undefined): EnemyFaction {

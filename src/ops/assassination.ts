@@ -1,0 +1,59 @@
+// VIP assassination (gameModeID "op_assassination"): one VIP deep in the map with bodyguards.
+// Killing the VIP ends the mission with a win; no triggers needed (user playtest,
+// thunder_tempest_assasin.json). Like elimination, no spawn triggers until they're tested here.
+
+import { FLOOR_OFFSET } from "../catalog/offsets";
+import type { EnemyFaction } from "../catalog/factions";
+import { VIP } from "../catalog/presets";
+import { type BuildContext, type Difficulty, addAt, depthWeight } from "./context";
+import { type EnemyRole, addSoldier, spawnSafeRadius } from "./enemies";
+
+const BODYGUARDS: Record<Difficulty, number> = { 1: 3, 2: 3, 3: 4, 4: 5, 5: 5 };
+/** The preset VIP just punches; the editor lets you give him any melee weapon. */
+const VIP_MELEE = ["none", "none", "katana", "machete", "knife"] as const;
+/** Sidearm instead of the preset's p320 (he keeps the flare gun). */
+const VIP_SIDEARMS = ["p320", "deagle", "mk23", "fiveseven", "m1911", "g18"] as const;
+
+export interface AssassinationSummary {
+  bodyguards: number;
+}
+
+/** Returns null if there is no room for the VIP. */
+export function buildAssassination(ctx: BuildContext, faction: EnemyFaction): AssassinationSummary | null {
+  const { rng, placer } = ctx;
+  const spawn = { x: ctx.spawn.x, y: ctx.spawn.y };
+  const depth = depthWeight(ctx);
+
+  let spot = null;
+  for (const share of [0.45, 0.3, 0.15]) {
+    spot = placer.place({
+      group: "vip",
+      flatOnly: true,
+      minFloorLength: 200,
+      awayFrom: [{ point: spawn, distance: Math.max(spawnSafeRadius(ctx), ctx.mapWidth * share) }],
+      weight: (f) => depth(f) ** 3 * (f.indoor ? 2 : 1),
+    });
+    if (spot) break;
+  }
+  if (!spot) return null;
+  const sidearm = rng.pick(VIP_SIDEARMS);
+  const inventory = VIP.inventory.map((w) =>
+    w.id === "p320" && sidearm !== "p320" ? { id: sidearm, attachments: {} } : w,
+  );
+  const vip = addAt(ctx, spot, "character", FLOOR_OFFSET, { ...VIP, inventory, melee: rng.pick(VIP_MELEE) }, "boss", "VIP");
+
+  const summary: AssassinationSummary = { bodyguards: 0 };
+  for (let i = 0; i < BODYGUARDS[ctx.difficulty]; i++) {
+    const guardSpot = placer.place({
+      group: "enemy",
+      spacing: 110,
+      near: { point: { x: vip.position.x, y: spot.surfaceY }, distance: 600 },
+      awayFrom: [{ point: spawn, distance: spawnSafeRadius(ctx) }],
+    });
+    if (!guardSpot) continue;
+    const role: EnemyRole = rng.pick(["rifleman", "cqb", "cqb", "heavy"]);
+    addSoldier(ctx, faction, guardSpot, role, { hold: rng.chance(0.5), label: "bodyguard" });
+    summary.bodyguards++;
+  }
+  return summary;
+}

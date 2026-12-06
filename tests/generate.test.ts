@@ -106,6 +106,45 @@ describe("generateOperation on the fixture map", () => {
     expect(many.summary.ambushes.zones).toBeLessThanOrEqual(5);
   });
 
+  it("builds a VIP assassination the way the editor does (op_assassination, no triggers)", () => {
+    for (let seed = 1; seed <= 10; seed++) {
+      const r = generateOperation({ ...base, map: testMap(), seed, difficulty: 3, mission: "assassination", ambushes: 3, side: "left" });
+      expect(validateOperation(r.envelope, r.analysis, r.placements, r.spawnPoints)).toEqual([]);
+      const d = r.envelope.data;
+      expect(d.gameModeID).toBe("op_assassination");
+      expect(d.map.gameModeId).toBe("op_assassination");
+      expect(d.map.triggers).toEqual([]);
+      const vips = d.map.objects.filter((o) => o.bVIP === true);
+      expect(vips).toHaveLength(1);
+      expect(vips[0]).toMatchObject({ team: 1, bBot: true, health: 500 });
+      expect(r.summary.assassination!.bodyguards).toBeGreaterThan(0);
+      expect(r.summary.ambushes.zones).toBe(0);
+    }
+  });
+
+  it("accepts any positive health multiplier, extremes included", () => {
+    for (const m of [0.01, 10, 50]) {
+      const r = generateOperation({ ...base, map: testMap(), seed: 2, difficulty: 3, side: "left", enemyHealth: m, allyHealth: m });
+      expect(validateOperation(r.envelope, r.analysis, r.placements, r.spawnPoints)).toEqual([]);
+    }
+  });
+
+  it("scales enemy and ally hit points only when asked", () => {
+    const plain = generateOperation({ ...base, map: testMap(), seed: 6, difficulty: 3, mission: "hostage", side: "left" });
+    expect(JSON.stringify(plain.envelope)).not.toContain("healthMultiplier");
+
+    const r = generateOperation({ ...base, map: testMap(), seed: 6, difficulty: 3, mission: "hostage", side: "left", enemyHealth: 2, allyHealth: 0.5 });
+    expect(validateOperation(r.envelope, r.analysis, r.placements, r.spawnPoints)).toEqual([]);
+    const objs = r.envelope.data.map.objects;
+    const allyIds = new Set(r.placements.filter((p) => p.kind === "ally").map((p) => p.id));
+    for (const o of objs.filter((x) => x.type === "character" && x.team === 1)) expect(o.healthMultiplier).toBe(2);
+    for (const o of objs.filter((x) => allyIds.has(x.id))) expect(o.healthMultiplier).toBe(0.5);
+    for (const o of objs.filter((x) => x.bHostage === true)) expect(o.healthMultiplier).toBeUndefined();
+    for (const t of (r.envelope.data.map.triggers ?? []) as Trigger[]) {
+      for (const a of t.actions.filter(isSpawnAction)) expect(a.gameEvent.healthMultiplier).toBe(2);
+    }
+  });
+
   it("never puts a hostage below a one-way drop", () => {
     for (let seed = 1; seed <= 10; seed++) {
       const r = generateOperation({ ...base, map: dropMap(), seed, difficulty: 3, mission: "hostage", side: "left" });
@@ -176,7 +215,7 @@ describe.skipIf(!hasMapSnapshot())("generateOperation on stock maps (needs `npm 
   it.each(playable)("%s: valid ops across seeds and difficulties", (id) => {
     const map = loadMap(id);
     for (const [seed, difficulty] of [[1, 1], [2, 3], [3, 5]] as [number, Difficulty][]) {
-      for (const mission of ["elimination", "hostage"] as const) {
+      for (const mission of ["elimination", "hostage", "assassination"] as const) {
         const r = generateOperation({ ...base, map, seed, difficulty, mission });
         expect(validateOperation(r.envelope, r.analysis, r.placements, r.spawnPoints)).toEqual([]);
         expect(r.summary.enemies.soldiers).toBeGreaterThanOrEqual(4);

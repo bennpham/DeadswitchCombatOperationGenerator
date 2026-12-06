@@ -5,6 +5,7 @@ A random co-op **Operation** generator for [Deadswitch Combat](https://store.ste
 **Status:** M2 in progress. It generates two mission types on the stock maps:
 - "kill every enemy" (`op_elimination`)
 - hostage rescue (`op_hostage`)
+- VIP assassination (`op_assassination`)
 
 Every op comes with enemies, allies, a starting loadout, weapons and ammo to find, and a match timer.
 
@@ -30,11 +31,12 @@ npm run gen -- --help
 
 | Option | Values | Default |
 |---|---|---|
-| `--mission` | `elimination` (kill everyone), `hostage` (carry the hostages back to your start), `random` | `random` |
+| `--mission` | `elimination` (kill everyone), `hostage` (carry the hostages back to your start), `assassination` (kill the VIP), `random` | `random` |
 | `--hostages` | 1–4 hostages for `hostage` missions | 1, or 2 on difficulty 4–5 |
 | `--reinforcements` | `grab` (enemy wave when you pick a hostage up), `zone` (wave when you reach the hostage), `off` | `grab` |
 | `--ambushes` | `auto` or 0–5 hidden trigger zones; walking into one spawns a squad nearby, out of sight. Hostage missions only | `auto` (1–3 by difficulty) |
 | `--map` | `random`, or a map id such as `map_warehouse`, `map_battleship`, `map_siege` | `random` |
+| `--enemy-health`, `--ally-health` | hit-point multiplier, any number above 0 (e.g. `0.01`, `0.5` = half, `2` = double, `10`) | 1 |
 | `--difficulty` | 1–5 (enemy count, skill, juggernauts, boss, turrets, drones, ammo) | 3 |
 | `--faction` | `militia`, `spetsnaz`, `opfor`, `random` | `random` |
 | `--role` | `assault`, `cqb`, `marksman`, `support`, `demolitions`, `scavenger`, `random` | `random` |

@@ -6,6 +6,7 @@ import { isKnownItem } from "./catalog/weapons";
 import { type MapAnalysis, yAt } from "./map/analyze";
 import type { Placement, SpawnPoint } from "./ops/context";
 import { type Trigger, isSpawnAction } from "./ops/triggers";
+import { SPAWN_TRIGGER_MODES, isValidHealthMult } from "./generate";
 
 const FIXED_LENGTHS: Record<string, Record<string, number>> = {
   flags: { domination: 3, capture_the_flag: 2, headquarters: 3, frontline: 5 },
@@ -115,7 +116,7 @@ export function validateOperation(
   for (const t of triggers) {
     for (const a of t.actions ?? []) {
       if (!isSpawnAction(a)) continue;
-      if (data.gameModeID === "op_elimination") err(`trigger ${t.id} spawns objects, which op_elimination doesn't support`);
+      if (!SPAWN_TRIGGER_MODES.includes(data.gameModeID)) err(`trigger ${t.id} spawns objects, which ${data.gameModeID} isn't known to support`);
       const o = a.gameEvent as unknown as MapObject;
       for (const id of itemIds(o)) if (!isKnownItem(id)) err(`trigger ${t.id} spawns unknown item "${id}"`);
       if (o.type === "character" && o.bBot === true && o.team !== 1) err(`trigger ${t.id} spawns a bot that isn't team 1`);
@@ -129,6 +130,19 @@ export function validateOperation(
   if (!map.objects.some((o) => o.team === 1)) err(`${data.gameModeID} needs at least one enemy`);
   if (data.gameModeID === "op_hostage" && !map.objects.some((o) => o.bHostage === true)) {
     err("op_hostage needs at least one hostage");
+  }
+  if (data.gameModeID === "op_assassination" && !map.objects.some((o) => o.bVIP === true && o.team === 1)) {
+    err("op_assassination needs an enemy VIP");
+  }
+  const mults = [
+    ...map.objects,
+    ...triggers.flatMap((t) => (t.actions ?? []).filter(isSpawnAction).map((a) => a.gameEvent as Record<string, unknown>)),
+  ];
+  for (const o of mults) {
+    const m = o.healthMultiplier;
+    if (m !== undefined && typeof m !== "string" && !isValidHealthMult(m)) {
+      err(`healthMultiplier ${String(m)} must be a number above 0`);
+    }
   }
   return errors;
 }

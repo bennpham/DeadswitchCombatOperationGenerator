@@ -53,7 +53,9 @@ This is a reverse-engineered reference, built from game version `0.1.21-beta.3` 
 
 | Field | Type | Values seen |
 |---|---|---|
-| `gameModeID` | string | `mission` (scripted: win and loss come **only** from triggers), `op_elimination` (built-in "kill every enemy" mode that needs **no triggers** ✅, played to a win), or `op_hostage` (built-in hostage rescue, also **no triggers** ✅; see below). The bundle also lists `op_bomb` and `op_assassination` 🟡 |
+| `gameModeID` | string | `mission` (scripted: win and loss come **only** from triggers), `op_elimination` (built-in "kill every enemy" mode that needs **no triggers** ✅, played to a win), or `op_hostage` (built-in hostage rescue, also **no triggers** ✅; see below). `op_assassination` (built-in VIP kill, **no triggers** ✅). The bundle also lists `op_bomb` 🟡 |
+
+**`op_assassination`** ✅ (user playtest, `thunder_tempest_assasin.json`): set both game-mode fields to `op_assassination` and place an enemy with `bVIP:true` (§5.2). Killing the VIP ends the mission. The editor wrote `"triggers": []`. Spawn triggers are untested in this mode (they break `op_elimination`, §6), so the generator adds none.
 
 **`op_hostage`** ✅ (user playtest, `Operation_thunder_tempest_rescue.json`): change both game-mode fields to `op_hostage` and place one or more `bHostage` characters (§5.2). There is no rescue-zone object: the player interacts with the hostage to **pick them up**, carries them **back to the player start point**, and the mission is accomplished. The editor also wrote `"triggers": []`. Not yet known: whether every enemy must also die (apparently not), what happens if a hostage dies, and whether several hostages all have to be brought back.
 | `musicId` | string | `music_game_operation`, `music_game_battlezone`, `music_game_battlezone_2`, `music_game_3`, `music_game_campaign`, `music_game_round`, `music_game_start_2`, `music_game_survival_boss` |
@@ -450,7 +452,7 @@ Its trigger has `numExecutions:1` and `event:{eventId:null}` (manual). ✅ Confi
 | Preset | Fields it sets |
 |---|---|
 | Generic enemy | `team:1`, `botSkill:2`, `avatar` (opfor, militia or spetsnaz look), 2-weapon `inventory` |
-| VIP | `bVIP:true`, `bBot:true`, `health:500`, `botSkill:3`, `bDisableInventory:true`, `melee:"none"`, `grenade:"smoke"`, `equipment:"kevlar"`. Presumably the target in `op_assassination` 🟡 |
+| VIP ✅ | `team:1`, `bVIP:true`, `bBot:true`, `health:500`, `botSkill:3`, `bDisableInventory:true`, `melee:"none"` (he punches), `grenade:"smoke"`, `equipment:"kevlar"`, p320 + `flare_gun`. The target in `op_assassination`: killing him ends the mission with a win (user playtest, `thunder_tempest_assasin.json`, 2026-12-06). Loadout and `health` can be changed freely in the editor (the user gave him a katana). |
 | Juggernaut | `name`, `nameFontSize`, `bJuggernaut`, `material:4`, `headshotMaterial:1`, `headshotDamageMultiplier:1.5`, `health:400`, `botSkill:4`, `speedMultiplier:0.6`, `stunMultiplier`/`flashMultiplier:0.5`, `damageModifiers{"2":0.25,"3":0.2,"4":0.25,"5":0.2}`, m249 + smaw + frag |
 | Alpha Juggernaut | As Juggernaut, plus `health:500`, `botSkill:5`, `speedMultiplier:1.5`, `damageModifiers` all 0.1, `avatarScale:1.2`, `avatar.armScale`/`headScale`, `reward:1000`, `bDisableDroppedWeapons`, minigun + rpg + machete |
 | Zombie | `zombieType:"zombie"`, `inventory:[{"id":"zombie"}]`, zombie avatar (`hand_zombie`) |
@@ -462,7 +464,8 @@ New character fields from this export: `bVIP`, `bDisableInventory`, `bDisableDro
 - **Identity:** `name`, `nameFontSize`, `avatar{}`, `presetId` (an int; 11, 12, 14 and 15 seen for zombies), `zombieType`.
 - **Combat:**
   - `botSkill` (1–5; Easy, Normal, Hard, Insane, God; an expression is allowed)
-  - `health`, `damageMultiplier`, `damageModifiers{dmgType:mult}`
+  - `health`, `damageMultiplier`, `damageModifiers{dmgType:mult}`. Only presets set `health` (VIP 500, Juggernaut 400); ordinary soldiers use the game default. The editor lets you change any character's HP and loadout.
+  - `healthMultiplier` ✅: multiplies hit points. Stock `op_power_outage` sets it on spawned zombies (`"{game.difficulty}"`). It works on placed characters too: generated Iron Gauntlet (enemies ×2, allies ×3) played as expected (2026-12-06).
   - `headshotDamageMultiplier`, `stunMultiplier`, `flashMultiplier`, `speedMultiplier`
   - `bUnlimitedAmmo`, `bDropWeapon`, `bJuggernaut`, `material`, `reward`
 - **Loadout:** `inventory[{id,attachments}]`, `grenade`, `equipment`.
