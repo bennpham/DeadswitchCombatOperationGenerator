@@ -1,6 +1,7 @@
 // Generate random operations.
 //
 //   npm run gen -- [--mission elimination|hostage|random] [--hostages N] [--reinforcements grab|zone|off]
+//                  [--ambushes auto|0-5]
 //                  [--map map_warehouse|random] [--difficulty 1-5] [--faction militia|spetsnaz|opfor|random]
 //                  [--role assault|cqb|marksman|support|demolitions|scavenger|random] [--allies 2]
 //                  [--side left|right|random] [--respawns] [--time-limit auto|minutes]
@@ -17,6 +18,7 @@ import { GAME_VERSION } from "../src/catalog/items.generated";
 import { ENEMY_FACTIONS } from "../src/catalog/factions";
 import { MAX_TIME_LIMIT, MIN_TIME_LIMIT, MISSIONS, type Mission, generateOperation, reachableShare } from "../src/generate";
 import { MAX_HOSTAGES } from "../src/ops/hostages";
+import { MAX_AMBUSHES } from "../src/ops/ambushes";
 import { REINFORCEMENT_MODES, type ReinforcementMode } from "../src/ops/reinforcements";
 import type { Difficulty } from "../src/ops/context";
 import { PLAYER_ROLES, type PlayerRole } from "../src/ops/loadout";
@@ -32,6 +34,7 @@ const { values } = parseArgs({
     mission: { type: "string", default: "random" },
     hostages: { type: "string" },
     reinforcements: { type: "string", default: "grab" },
+    ambushes: { type: "string", default: "auto" },
     map: { type: "string", default: "random" },
     difficulty: { type: "string", default: "3" },
     faction: { type: "string", default: "random" },
@@ -75,6 +78,13 @@ if (hostages !== undefined && (!Number.isInteger(hostages) || hostages < 1 || ho
 if (!REINFORCEMENT_MODES.includes(values.reinforcements as ReinforcementMode)) {
   fail(`--reinforcements must be one of: ${REINFORCEMENT_MODES.join(", ")}`);
 }
+const ambushes = values.ambushes === "auto" ? "auto" : Number(values.ambushes);
+if (ambushes !== "auto" && (!Number.isInteger(ambushes) || ambushes < 0 || ambushes > MAX_AMBUSHES)) {
+  fail(`--ambushes must be "auto" or 0-${MAX_AMBUSHES}`);
+}
+if (values.mission === "elimination" && typeof ambushes === "number" && ambushes > 0) {
+  console.warn("Note: --ambushes is ignored for elimination missions (only hostage missions get ambushes).");
+}
 const timeLimitArg = values["time-limit"];
 const timeLimit = timeLimitArg === "auto" ? "auto" : Number(timeLimitArg);
 if (timeLimit !== "auto" && (!Number.isInteger(timeLimit) || timeLimit < MIN_TIME_LIMIT || timeLimit > MAX_TIME_LIMIT)) {
@@ -111,6 +121,7 @@ for (let i = 0; i < count; i++) {
     mission: values.mission as Mission | "random",
     ...(hostages !== undefined ? { hostages } : {}),
     reinforcements: values.reinforcements as ReinforcementMode,
+    ambushes,
     faction: values.faction,
     role: values.role as PlayerRole | "random",
     allies,
@@ -157,6 +168,7 @@ for (let i = 0; i < count; i++) {
         (e.bosses ? `, ${e.bosses} alpha juggernaut` : "") +
         (e.turrets ? `, ${e.turrets} sentry turret(s)` : "") +
         (e.drones ? `, ${e.drones} drone(s)` : ""),
+      ...(s.ambushes.zones ? [`  Ambushes: ${s.ambushes.zones} trigger zone(s), ${s.ambushes.soldiers} soldiers in all`] : []),
       `  You:      ${s.role} — ${s.loadout}` + (s.allies ? `  (+${s.allies} allies)` : ""),
       `  Pickups:  crates [${s.pickups.weaponCrates.join(", ")}], loose [${s.pickups.looseWeapons.join(", ")}], ` +
         `${s.pickups.ammoPacks} ammo packs, ${s.pickups.ammoCrates} ammo crate(s)`,

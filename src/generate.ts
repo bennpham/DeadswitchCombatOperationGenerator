@@ -9,6 +9,7 @@ import { type MapAnalysis, analyzeMap } from "./map/analyze";
 import { DEFAULT_MOVEMENT, type Movement } from "./map/movement";
 import { Placer } from "./map/placement";
 import { buildAllies } from "./ops/allies";
+import { type AmbushSummary, buildAmbushes, defaultAmbushCount } from "./ops/ambushes";
 import type { BuildContext, Difficulty, Placement, SpawnPoint } from "./ops/context";
 import { type EnemySummary, buildEnemies } from "./ops/enemies";
 import { type HostageSummary, buildHostages, defaultHostageCount } from "./ops/hostages";
@@ -34,6 +35,11 @@ export interface GenerateParams {
   hostages?: number;
   /** Hostage rescue: enemy wave when a hostage is grabbed (default "grab"). */
   reinforcements?: ReinforcementMode;
+  /**
+   * Sensor zones that spawn a squad when a player walks in ("auto" scales with difficulty; 0 = none).
+   * Hostage missions only: ignored for elimination.
+   */
+  ambushes?: number | "auto";
   /** Enemy faction id, or "random". */
   faction?: string;
   /** Player role, or "random". */
@@ -67,6 +73,7 @@ export interface GenerateSummary {
   timeLimit: number;
   enemies: EnemySummary;
   hostages: HostageSummary | null;
+  ambushes: AmbushSummary;
   allies: number;
   pickups: PickupSummary;
   reachableFloors: number;
@@ -144,9 +151,17 @@ export function generateOperation(params: GenerateParams): GenerateResult {
       : null;
   if (hostages && hostages.hostages === 0) throw new Error(`${map.id}: no room for a hostage the player can carry back`);
   const enemies = buildEnemies(ctxFor("enemies"), faction, hostages?.guards ?? 0);
+  const hostagePoints = added.filter((o) => o.bHostage === true).map((o) => o.position);
+  // op_elimination ends when its enemy count hits zero and failed to load with spawn triggers
+  // (Silent Bulwark), so ambushes are for hostage missions only.
+  const ambushCount =
+    mission === "elimination" ? 0 : typeof params.ambushes === "number" ? params.ambushes : defaultAmbushCount(params.difficulty);
+  const ambushes = buildAmbushes(ctxFor("ambushes"), faction, ambushCount, hostagePoints);
   const pickups = buildPickups(ctxFor("pickups"), { scavenger: role === "scavenger" });
 
-  const enemyTotal = enemies.soldiers + enemies.juggernauts + enemies.bosses + enemies.turrets + enemies.drones;
+  const enemyTotal =
+    enemies.soldiers + enemies.juggernauts + enemies.bosses + enemies.turrets + enemies.drones +
+    (hostages?.reinforcements ?? 0) + ambushes.soldiers;
   const timeLimit =
     typeof params.timeLimit === "number" ? params.timeLimit : autoTimeLimit(enemyTotal, hostages?.hostages ?? 0);
 
@@ -202,6 +217,7 @@ export function generateOperation(params: GenerateParams): GenerateResult {
       timeLimit,
       enemies,
       hostages,
+      ambushes,
       allies,
       pickups,
       reachableFloors: analysis.reachable.size,

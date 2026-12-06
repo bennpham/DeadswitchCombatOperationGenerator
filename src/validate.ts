@@ -115,6 +115,7 @@ export function validateOperation(
   for (const t of triggers) {
     for (const a of t.actions ?? []) {
       if (!isSpawnAction(a)) continue;
+      if (data.gameModeID === "op_elimination") err(`trigger ${t.id} spawns objects, which op_elimination doesn't support`);
       const o = a.gameEvent as unknown as MapObject;
       for (const id of itemIds(o)) if (!isKnownItem(id)) err(`trigger ${t.id} spawns unknown item "${id}"`);
       if (o.type === "character" && o.bBot === true && o.team !== 1) err(`trigger ${t.id} spawns a bot that isn't team 1`);

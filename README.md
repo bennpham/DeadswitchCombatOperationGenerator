@@ -33,6 +33,7 @@ npm run gen -- --help
 | `--mission` | `elimination` (kill everyone), `hostage` (carry the hostages back to your start), `random` | `random` |
 | `--hostages` | 1–4 hostages for `hostage` missions | 1, or 2 on difficulty 4–5 |
 | `--reinforcements` | `grab` (enemy wave when you pick a hostage up), `zone` (wave when you reach the hostage), `off` | `grab` |
+| `--ambushes` | `auto` or 0–5 hidden trigger zones; walking into one spawns a squad nearby, out of sight. Hostage missions only | `auto` (1–3 by difficulty) |
 | `--map` | `random`, or a map id such as `map_warehouse`, `map_battleship`, `map_siege` | `random` |
 | `--difficulty` | 1–5 (enemy count, skill, juggernauts, boss, turrets, drones, ammo) | 3 |
 | `--faction` | `militia`, `spetsnaz`, `opfor`, `random` | `random` |
@@ -50,7 +51,8 @@ The output goes to `out/`:
   - red dots: enemies
   - magenta: juggernauts and the boss
   - orange: turrets and drones
-  - white: hostages; dashed red rings: where reinforcements spawn
+  - white: hostages; dashed red rings: where triggered enemies (reinforcements, ambushers) spawn
+  - dashed orange boxes: trigger zones (ambushes)
   - blue: allies
   - yellow: weapons
   - lime: ammo

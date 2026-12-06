@@ -62,6 +62,13 @@ export function renderSvg(
     out.push(`<line x1="${sx(f.x1)}" y1="${sy(f.y1)}" x2="${sx(f.x2)}" y2="${sy(f.y2)}" stroke="${ok ? "#2ee86b" : "#e8402e"}" stroke-width="2.5"/>`);
   }
 
+  // Trigger zones (ambushes, reinforcement boxes): dashed orange.
+  for (const o of map.objects) {
+    if (o.isSensor !== true || typeof o.playerCollideTriggerId !== "string") continue;
+    const zw = Number(o.width), zh = Number(o.height);
+    out.push(`<rect x="${sx(o.position.x - zw / 2)}" y="${sy(o.position.y - zh / 2)}" width="${px(zw)}" height="${px(zh)}" fill="#ff9900" fill-opacity="0.12" stroke="#ff9900" stroke-width="1.5" stroke-dasharray="4 3"/>`);
+  }
+
   map.teamSpawns.forEach((r, i) => {
     const color = i === 0 ? "#2ee86b" : "#e8402e";
     out.push(`<rect x="${sx(r.x - r.width / 2)}" y="${sy(r.y - r.height / 2)}" width="${px(r.width)}" height="${px(r.height)}" fill="none" stroke="${color}" stroke-dasharray="4 3"/>`);

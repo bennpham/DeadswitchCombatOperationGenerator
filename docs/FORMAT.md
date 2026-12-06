@@ -397,9 +397,11 @@ trigger_win       event 15/28 id:obj_1 bComplete → 9 result:1 condition:5 winn
 {"type":"shape","width":519,"height":221,"texture":"water","bHidden":true,"id":"shape_aim","position":{"x":0,"y":0},
  "bPlatform":true,"bExcludeFromNodeGeneration":true,"angle":0,"layer":1,"playerCollideTriggerId":"trigger_tutorial_aim","isSensor":true}
 ```
-Its trigger has `numExecutions:1` and `event:{eventId:null}` (manual). Stock triggers often end with action `22 id:"{event.id}"` to remove the zone.
+Its trigger has `numExecutions:1` and `event:{eventId:null}` (manual). ✅ Confirmed in game with a generated op (Iron Raven): walking into the zone ran the trigger. Stock triggers often end with action `22 id:"{event.id}"` to remove the zone.
 
-**Hostage reinforcements** ✅ (generator, `src/ops/reinforcements.ts`; playtested 2026-12-05 in Northern Bulwark: the message showed and the wave spawned): each hostage gets `interactTriggerId:"trigger_hostage_<id>"` → a manual `numExecutions:1` trigger with a `25/3` message and a wave of `21` faction soldiers spawned off screen. Picking up a hostage fires its `interactTriggerId`, the same way using a crate does. `--reinforcements zone` uses a sensor zone around the hostage instead.
+**Hostage reinforcements** ✅ (generator, `src/ops/reinforcements.ts`; playtested 2026-12-05 in Northern Bulwark: the message showed and the wave spawned): each hostage gets `interactTriggerId:"trigger_hostage_<id>"` → a manual `numExecutions:1` trigger with a `25/3` message and a wave of `21` faction soldiers spawned off screen. Picking up a hostage fires its `interactTriggerId`, the same way using a crate does. `--reinforcements zone` uses a sensor zone around the hostage instead (also confirmed).
+
+**Ambush** (generator, `src/ops/ambushes.ts`; ❓ not yet playtested): a sensor zone on a floor the player crosses, linked to a one-shot manual trigger with a `25/3` "Contact! Ambush!" message and a squad of `21` spawns 900–1500 px from the zone.
 
 **Timer:** chain `delay` values, or use an event-5 tick with conditions on a var.
 
@@ -489,7 +491,11 @@ There is **no weapon stats JSON**. Stats are compiled into `bundle.bin`.
 
 **Lists of valid IDs:**
 - `GAME\assets\json\skins.json`: 164 keys. This is the authoritative list of current IDs.
-- `GAME\assets\json\anims.json`: about 216 IDs, including newer ones such as `ak104`, `ar57`, `galil`, `garand`, `m14`, `mosin`, `mossberg590`, `r870`, `vss`, `scarl`, `hk416` and `honeybadger`.
+- `GAME\assets\json\anims.json`: about 216 IDs, including ones with no skin such as `ak104`, `ar57`, `galil`, `garand`, `m14`, `mosin`, `mossberg590`, `r870`, `vss`, `scarl`, `hk416`, `honeybadger` and `saiga12`. Most of those never appear in the game code (unreleased).
+
+The generator's catalog is `skins.json` keys only (`npm run scan`): an item without a skin may not be drawable as a pickup. Bots *holding* a `saiga12` loaded fine. `node scripts/scan-game.mjs --report [ids]` shows where the game mentions each ID.
+
+⚠️ **`op_elimination` + spawn triggers = load error.** Silent Bulwark (Downturn, `op_elimination`, 3 ambush zones whose triggers spawn soldiers with action `21`) failed to load with `TypeError: Cannot read properties of null (reading 'data') at i.createObject` (2026-12-05). It was the only elimination op with spawn triggers; the same zones and spawns load and play in `op_hostage` (Iron Raven, Red Hammer), and swapping its other new items didn't matter (the ground `saiga12`). Elimination counts its enemies as a fixed target, so the generator never adds spawn triggers to it (decided with the user 2026-12-06; the validator enforces it).
 
 The categories below come from the order of the bundle's weapon table plus display names. Borderline entries are 🟡.
 
@@ -500,7 +506,7 @@ The categories below come from the order of the bundle's weapon table plus displ
 | SMG | mp5, uzi, mp7, ak74u, p90, ump45, asval, bizon, tvr, thompson, pkr, mpx_ch, mac10, xmp, xrsmg, vector |
 | Rifle | m16a4, m4a1, ak47, tar21, acr, famas, g36c, aug, scarh, foxtrot, ash12, g11, oicw, an94, mpt2, vaznev |
 | DMR | g3sg1, recon308, rsass, dragunov, hk417, sr25, ebr14, sa58, xm7, sg550, mk20, mk13, interceptor, gravestone, retrieval_code |
-| Shotgun | m1014, m3, dbv12, aa12, spas12, shorty, uts15, saiga12, scar12, dp12, bosg, m1897 |
+| Shotgun | m1014, m3, dbv12, aa12, spas12, shorty, uts15, saiga12 (no skin, see above), scar12, dp12, bosg, m1897 |
 | LMG | m249, aughbar, m60e4, rpk, pecheneg, rapph, m240, mg36, rpk12, l86a1, mg3, stoner |
 | Sniper | m40a5, spr208, r700, dsr1, l115a3, spx80, m82, w2000, ax50, signal50, intervention, kuvalda, cold_front, cbrps |
 | Launcher | m320, m203, rpg, mgl, smaw, crossbow, xm25, matador, javelin, paw20, m202, nlaw, thumper |
@@ -512,7 +518,7 @@ The categories below come from the order of the bundle's weapon table plus displ
 | Melee | knife, machete, hatchet, baseball_bat, shovel, crowbar, katana, sledgehammer, pickaxe, fire_axe, spear, sword |
 
 - **Calibres in the bundle:** 9mm, 45acp, 556mm, 545mm, 57mm, 762mm, 762mm_39, 762mm_54, 308, 300, 338, 408, 50cal, 50bmg, 12g, 40mm, rocket, arrow, flare, railgun, and others.
-- **Do not use legacy-only IDs in format B:** `evo3`, `pdr`, `striker`, `ksg`, `msr`, `mg42`, `par4`, `melee_katana`, `m40a3`. The rule of thumb: if an ID is not in `skins.json` or `anims.json`, don't emit it.
+- **Do not use legacy-only IDs in format B:** `evo3`, `pdr`, `striker`, `ksg`, `msr`, `mg42`, `par4`, `melee_katana`, `m40a3`. The rule: if an ID is not in `skins.json`, don't emit it.
 - `zombie` is used as an inventory ID for zombies but is not in the catalog.
 
 ---

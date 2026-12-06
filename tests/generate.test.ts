@@ -9,8 +9,8 @@ import { dropMap, testMap } from "./fixtures";
 const base = { date: "2026-12-05T00:00:00.000Z", gameVersion: "0.1.21-beta.3" };
 
 describe("generateOperation on the fixture map", () => {
-  it("produces a valid op_elimination envelope", () => {
-    const r = generateOperation({ ...base, map: testMap(), seed: 1, difficulty: 3, side: "left" });
+  it("produces a valid op_elimination envelope (no triggers without ambushes)", () => {
+    const r = generateOperation({ ...base, map: testMap(), seed: 1, difficulty: 3, side: "left", ambushes: 0 });
     expect(validateOperation(r.envelope, r.analysis, r.placements, r.spawnPoints)).toEqual([]);
     const d = r.envelope.data;
     expect(r.envelope.type).toBe("operation");
@@ -23,7 +23,7 @@ describe("generateOperation on the fixture map", () => {
 
   it("builds a hostage rescue the way the editor does (op_hostage, no triggers without reinforcements)", () => {
     for (let seed = 1; seed <= 10; seed++) {
-      const r = generateOperation({ ...base, map: testMap(), seed, difficulty: 4, mission: "hostage", side: "left", reinforcements: "off" });
+      const r = generateOperation({ ...base, map: testMap(), seed, difficulty: 4, mission: "hostage", side: "left", reinforcements: "off", ambushes: 0 });
       expect(validateOperation(r.envelope, r.analysis, r.placements, r.spawnPoints)).toEqual([]);
       const d = r.envelope.data;
       expect(d.gameModeID).toBe("op_hostage");
@@ -71,6 +71,39 @@ describe("generateOperation on the fixture map", () => {
     expect(zones.length).toBeGreaterThan(0);
     for (const z of zones) expect((map.triggers as Trigger[]).some((t) => t.id === z.playerCollideTriggerId)).toBe(true);
     expect(map.objects.some((o) => o.bHostage === true && o.interactTriggerId)).toBe(false);
+  });
+
+  it("ambush zones are one-shot sensor triggers that spawn a squad out of sight", () => {
+    for (let seed = 1; seed <= 10; seed++) {
+      const r = generateOperation({ ...base, map: testMap(), seed, difficulty: 3, side: "left", ambushes: 1, mission: "hostage", reinforcements: "off" });
+      expect(validateOperation(r.envelope, r.analysis, r.placements, r.spawnPoints)).toEqual([]);
+      const { map, player } = r.envelope.data;
+      const zones = map.objects.filter((o) => o.isSensor === true && String(o.playerCollideTriggerId).startsWith("trigger_ambush_"));
+      expect(zones.length).toBe(r.summary.ambushes.zones);
+      for (const z of zones) {
+        const t = (map.triggers as Trigger[]).find((x) => x.id === z.playerCollideTriggerId)!;
+        expect(t.numExecutions).toBe(1);
+        const spawns = t.actions.filter(isSpawnAction);
+        expect(spawns.length).toBeGreaterThanOrEqual(2);
+        for (const s of spawns) {
+          const p = s.gameEvent.position as { x: number; y: number };
+          expect(Math.hypot(p.x - z.position.x, p.y - z.position.y)).toBeGreaterThanOrEqual(600);
+        }
+        // Not at the start.
+        expect(Math.abs(z.position.x - player.position.x)).toBeGreaterThan(1000);
+      }
+    }
+  });
+
+  it("ambushes: 0 adds none, elimination never gets any, the count is capped by room on the map", () => {
+    const none = generateOperation({ ...base, map: testMap(), seed: 3, difficulty: 5, side: "left", ambushes: 0, mission: "hostage" });
+    expect(none.summary.ambushes).toEqual({ zones: 0, soldiers: 0 });
+    const elim = generateOperation({ ...base, map: testMap(), seed: 3, difficulty: 5, side: "left", ambushes: 5, mission: "elimination" });
+    expect(elim.summary.ambushes).toEqual({ zones: 0, soldiers: 0 });
+    expect(elim.envelope.data.map.triggers).toBeUndefined();
+    const many = generateOperation({ ...base, map: testMap(), seed: 3, difficulty: 5, side: "left", ambushes: 5, mission: "hostage" });
+    expect(validateOperation(many.envelope, many.analysis, many.placements, many.spawnPoints)).toEqual([]);
+    expect(many.summary.ambushes.zones).toBeLessThanOrEqual(5);
   });
 
   it("never puts a hostage below a one-way drop", () => {

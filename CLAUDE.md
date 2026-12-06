@@ -5,6 +5,7 @@ A random operation (co-op mission) generator for Deadswitch Combat, a 2D side-sc
 ## Commands
 
 - `npm run scan`: snapshot the game's maps into `data/` and regenerate `src/catalog/items.generated.ts`. Run it once after cloning, and after a game update.
+- `node scripts/scan-game.mjs --report [ids]`: where the game mentions each item id (skins, anims, game code, stock ops). Writes nothing.
 - `npm run gen -- --help`: generate operations into `out/`.
 - `npm run typecheck && npm test`: the gate. `npm run smoke`: 50 seeds × every playable map.
 - `npx tsx scripts/preview-maps.ts [mapId]`: floor/reachability previews to `out/maps/`. Look at the PNG when changing `src/map/`.

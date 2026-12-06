@@ -36,7 +36,7 @@ export const ENEMY_FACTIONS: readonly EnemyFaction[] = [
     weapons: {
       rifle: ["ak47"],
       smg: ["ak74u", "uzi", "mac10"],
-      shotgun: ["m3", "saiga12", "m1897"],
+      shotgun: ["m3", "m1897"],
       lmg: ["rpk"],
       dmr: ["dragunov", "sa58"],
       pistol: ["m1911", "g17", "m9"],
@@ -50,7 +50,7 @@ export const ENEMY_FACTIONS: readonly EnemyFaction[] = [
     weapons: {
       rifle: ["an94", "ash12", "ak47"],
       smg: ["asval", "ak74u", "bizon"],
-      shotgun: ["saiga12"],
+      shotgun: ["spas12", "m1014"],
       lmg: ["pecheneg", "rpk12"],
       dmr: ["dragunov"],
       pistol: ["g17", "m9"],
