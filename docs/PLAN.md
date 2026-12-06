@@ -74,7 +74,17 @@ The game path is configurable through the `DSC_GAME_DIR` environment variable, d
 ### M0: Discovery and docs (done)
 FORMAT.md, IDEAS.md, PLAN.md and OPEN_QUESTIONS.md.
 
-### M1: Minimum playable operation
+### M1: Minimum playable operation (done; verified in game 2026-12-05)
+
+The user played "Operation Thunder Tempest" (map_downturn, difficulty 2, seed 620064315): it loaded, everything was placed correctly, the weapon crates gave weapons, and the win fired when all enemies were dead. Follow-up: ops ran the default 5 minutes, so `--time-limit` was added (writes `settings.timeLimit`, auto-scaled by enemy count; awaiting in-game confirmation).
+
+What was built, and where it differs from the sketch above:
+- **Analysis** is `src/map/analyze.ts`: floors are the top edges of collision shapes, including sloped ones (Battleship's deck is rotated shapes), trimmed wherever there is less than 110 px of headroom. Floors are linked by walkable seams, jumps (110 px up, 220 px across), drops and ladders, and a breadth-first search from the spawn marks what's reachable.
+- **Map pool:** 12 of the 13 listed maps are at least 50% reachable on foot and form the random pool. Coast and island are separate islands that need vehicles; they can still be picked with `--map`.
+- **Counts:** about one enemy per 2000 px of reachable floor (6–22), times 0.6–1.5 by difficulty.
+- Previews come from `src/preview/svg.ts` (SVG, rendered to PNG by `@resvg/resvg-js`).
+
+The original M1 sketch:
 - Scaffold: `package.json`, `tsconfig`, vitest, tsx.
 - `scan-game.mjs` writes the weapon ID list and the stock maps' metadata and objects.
 - Load map_warehouse and extract floors.
@@ -82,7 +92,7 @@ FORMAT.md, IDEAS.md, PLAN.md and OPEN_QUESTIONS.md.
 - Use `gameModeID:"op_elimination"`, which the game ends by itself once every enemy is dead. **M1 needs no triggers.** The user's `Battleship_test.json` export is the reference.
 - Enemy kits copy the editor's presets (generic, VIP, Juggernaut, Alpha Juggernaut, zombie; see FORMAT.md §5.2), plus turrets and drones.
 - Triggers (start message, kill counter) come in M2 with the `mission` mode templates.
-- **Done when:** a generated op loads in the editor and plays to a win. Golden tests parse `op_power_outage` and `Battleship_test.json` with our types.
+- **Done when:** a generated op loads in the editor and plays to a win. (Golden-file tests against stock ops were dropped: tests may not read the game folder, and the user's exports can't be committed. Generated output is compared to the export's structure by hand instead.)
 
 ### M2: Mission templates and modifiers
 - Missions: Hostage, VIP Assassination, VIP Escort, Sabotage, Intel + Exfil, Defend, Survival.

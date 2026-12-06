@@ -2,17 +2,26 @@
 
 A random operation (co-op mission) generator for Deadswitch Combat, a 2D side-scrolling shooter. Start with `docs/PLAN.md`. The file format is in `docs/FORMAT.md`.
 
+## Commands
+
+- `npm run scan`: snapshot the game's maps into `data/` and regenerate `src/catalog/items.generated.ts`. Run it once after cloning, and after a game update.
+- `npm run gen -- --help`: generate operations into `out/`.
+- `npm run typecheck && npm test`: the gate. `npm run smoke`: 50 seeds × every playable map.
+- `npx tsx scripts/preview-maps.ts [mapId]`: floor/reachability previews to `out/maps/`. Look at the PNG when changing `src/map/`.
+
 ## Rules
 
 - **Never write into the game folder** (`D:\Program Files (x86)\Steam\steamapps\common\Deadswitch Combat`). Read it only, and only from `scripts/scan-game.mjs`. The generated output is a file the user loads in the in-game editor.
-- **Emit only the modern format-B envelope** (`{gameVersion,date,type:"operation",data:{...,map:{...,triggers}}}`). Never emit legacy format A.
+- **Never commit game content.** The repo is public. `data/` (map snapshots) and `out/` (generated ops) are gitignored. Only the item-id list is committed. The user's own exports in `D:\Users\benng\Downloads\Deadswitch Combat\` contain their in-game name, so don't copy them into the repo as fixtures either.
+- **Layering:** `src/` is the pure generator core: no I/O, no clock, deterministic for a given seed. `cli/` and `scripts/` do the file I/O.
+- **Emit only the modern format-B envelope** (`{gameVersion,date,type:"operation",data:{...,map:{...}}}`). Never emit legacy format A.
 - **Coordinates:**
   - the origin is the map centre and y points down
   - positions are object centres, in pixels
   - angles are in radians
-- **Casing:** `data.gameModeID` and `data.map.gameModeId` are both required and hold the same value.
+- **Casing:** `data.gameModeID` and `data.map.gameModeId` are both required and hold the same value. `map.id` is the op id, as the editor writes it.
 - **Teams:** enemies are `team:1` with `bBot:true`; players and allies are `team:0`. `player.position` must equal `map.teamSpawns[0]`.
-- **IDs:** only emit weapon and item IDs that are in the catalog snapshot (from `skins.json`/`anims.json`).
-- **Triggers:** build them through the typed builders in `src/ops/triggers.ts`. Never use raw `eventId` numbers in templates. Trigger enums marked ❓ in FORMAT.md must not be used until they are verified.
-- **Determinism:** the generator core is pure and deterministic for a given seed, and does no I/O.
+- **Placement:** everything goes through `Placer` onto a *reachable* floor, at the offset from `src/catalog/offsets.ts`. The validator checks this.
+- **IDs:** only emit weapon and item IDs that are in the catalog (`isKnownItem`).
+- **Triggers** (M2+): build them through typed builders in `src/ops/triggers.ts`. Never use raw `eventId` numbers in templates. Trigger enums marked ❓ in FORMAT.md must not be used until they are verified.
 - **Gate:** `npm run typecheck && npm test` must pass, including the invariants listed in docs/PLAN.md under Verification.

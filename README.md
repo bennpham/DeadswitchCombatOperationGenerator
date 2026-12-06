@@ -1,8 +1,59 @@
 # Deadswitch Combat Operation Generator
 
-A random co-op **Operation** generator for [Deadswitch Combat](https://store.steampowered.com/app/3408170/), in the spirit of Door Kickers' random ops. You pick a map, a mission type, an enemy faction, a difficulty and some modifiers. It writes an operation `.json` that you open with the in-game editor. Random and stitched maps are planned for later.
+A random co-op **Operation** generator for [Deadswitch Combat](https://store.steampowered.com/app/3408170/), in the spirit of Door Kickers' random ops. You pick a map, a difficulty, an enemy faction and your role. It writes an operation `.json` that you open with the in-game editor. Random and stitched maps are planned for later.
 
-**Status:** design phase. Nothing is runnable yet.
+**Status:** M1. It generates "kill every enemy" operations (`op_elimination`) on the stock maps, with enemies, allies, a starting loadout, and weapons and ammo to find.
+
+## Setup
+
+Needs Node.js 20+ and the game installed.
+
+```sh
+npm install
+npm run scan     # reads the game folder (read-only) and snapshots its maps into data/
+```
+
+If the game isn't at `D:\Program Files (x86)\Steam\steamapps\common\Deadswitch Combat`, set `DSC_GAME_DIR` first. The snapshot in `data/` is gitignored, because the maps are the developer's content.
+
+## Generate an operation
+
+```sh
+npm run gen                                   # random map, difficulty 3
+npm run gen -- --map map_warehouse --difficulty 2 --faction militia --role assault --allies 3
+npm run gen -- --count 5                      # five ops, consecutive seeds
+npm run gen -- --help
+```
+
+| Option | Values | Default |
+|---|---|---|
+| `--map` | `random`, or a map id such as `map_warehouse`, `map_battleship`, `map_siege` | `random` |
+| `--difficulty` | 1–5 (enemy count, skill, juggernauts, boss, turrets, drones, ammo) | 3 |
+| `--faction` | `militia`, `spetsnaz`, `opfor`, `random` | `random` |
+| `--role` | `assault`, `cqb`, `marksman`, `support`, `demolitions`, `scavenger`, `random` | `random` |
+| `--allies` | 0–6 friendly AI squadmates | 2 |
+| `--side` | `left`, `right`, `random` (which end you start at) | `random` |
+| `--respawns` | allow respawns | off |
+| `--time-limit` | `auto` (about 40 s per enemy + 3 min, 8–30 min) or minutes 1–60 | `auto` |
+| `--seed`, `--count` | reproduce an op / make several | random, 1 |
+
+The output goes to `out/`:
+- `Operation_<Name>_<seed>.json`: load it in-game with **Editor → Load File**, then play or publish.
+- `.png` / `.svg` preview of where everything was placed:
+  - green and red lines: floors the player can and can't reach
+  - red dots: enemies
+  - magenta: juggernauts and the boss
+  - orange: turrets and drones
+  - blue: allies
+  - yellow: weapons
+  - lime: ammo
+
+## Development
+
+```sh
+npm run typecheck && npm test   # the gate
+npm run smoke                   # 50 seeds x every playable map
+npx tsx scripts/preview-maps.ts # floor/reachability previews of every stock map -> out/maps/
+```
 
 | Doc | Contents |
 |---|---|
@@ -10,7 +61,3 @@ A random co-op **Operation** generator for [Deadswitch Combat](https://store.ste
 | [docs/IDEAS.md](docs/IDEAS.md) | Mission types, modifiers, loadouts and pickups, map generation ideas |
 | [docs/PLAN.md](docs/PLAN.md) | Architecture, milestones and verification |
 | [docs/OPEN_QUESTIONS.md](docs/OPEN_QUESTIONS.md) | In-editor probes and decisions still pending |
-
-**Stack:** TypeScript, with a Node CLI and a single-file HTML UI.
-
-**Output:** a JSON file loaded through the in-game editor. The game folder is never modified.

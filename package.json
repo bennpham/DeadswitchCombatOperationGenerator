@@ -1,0 +1,24 @@
+{
+  "name": "deadswitch-combat-operation-generator",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Random co-op operation generator for Deadswitch Combat",
+  "type": "module",
+  "scripts": {
+    "scan": "node scripts/scan-game.mjs",
+    "gen": "tsx cli/gen.ts",
+    "smoke": "tsx scripts/smoke.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "devDependencies": {
+    "@resvg/resvg-js": "^2.6.2",
+    "@types/node": "^26.6.11",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

@@ -1,0 +1,109 @@
+// Invariants every generated operation must satisfy (docs/PLAN.md, Verification).
+// Returns a list of problems; empty means valid.
+
+import type { Envelope, MapObject } from "./core/types";
+import { isKnownItem } from "./catalog/weapons";
+import { type MapAnalysis, yAt } from "./map/analyze";
+import type { Placement } from "./ops/context";
+
+const FIXED_LENGTHS: Record<string, Record<string, number>> = {
+  flags: { domination: 3, capture_the_flag: 2, headquarters: 3, frontline: 5 },
+  bombs: { destruction: 4, demolition: 3 },
+};
+const TRIGGER_LINKS = ["interactTriggerId", "playerCollideTriggerId", "killedTriggerId", "tickTriggerId"] as const;
+
+export function validateOperation(env: Envelope, analysis: MapAnalysis, placements: readonly Placement[]): string[] {
+  const errors: string[] = [];
+  const err = (msg: string) => errors.push(msg);
+  const { data } = env;
+  const map = data.map;
+
+  // Envelope shape.
+  if (env.type !== "operation") err(`envelope type is "${env.type}"`);
+  if (data.gameModeID !== map.gameModeId) err(`gameModeID "${data.gameModeID}" != map.gameModeId "${map.gameModeId}"`);
+  if (map.id !== data.id) err(`map.id "${map.id}" != data.id "${data.id}"`);
+  if (JSON.stringify(data.player.position) !== JSON.stringify(map.teamSpawns[0])) {
+    err("player.position does not equal map.teamSpawns[0]");
+  }
+  const tl = data.settings.timeLimit;
+  if (tl !== undefined && (!Number.isInteger(tl) || (tl as number) < 1 || (tl as number) > 60)) {
+    err(`settings.timeLimit must be a whole number of minutes, 1-60 (got ${String(tl)})`);
+  }
+  for (const [key, lengths] of Object.entries(FIXED_LENGTHS)) {
+    const group = map[key] as Record<string, unknown[]> | undefined;
+    for (const [sub, n] of Object.entries(lengths)) {
+      if (!Array.isArray(group?.[sub]) || group[sub].length !== n) err(`map.${key}.${sub} must have ${n} entries`);
+    }
+  }
+
+  // Unique object ids.
+  const seen = new Set<string>();
+  for (const o of map.objects) {
+    if (seen.has(o.id)) err(`duplicate object id "${o.id}"`);
+    seen.add(o.id);
+  }
+
+  // Trigger links resolve (universal_* are built into the game).
+  const triggerIds = new Set((map.triggers ?? []).map((t) => (t as { id: string }).id));
+  for (const o of map.objects) {
+    for (const key of TRIGGER_LINKS) {
+      const ref = o[key];
+      if (typeof ref === "string" && !ref.startsWith("universal_") && !triggerIds.has(ref)) {
+        err(`object ${o.id}.${key} -> missing trigger "${ref}"`);
+      }
+    }
+  }
+
+  // Loadout ids.
+  const lo = data.player.loadout;
+  for (const ref of [lo.primary, lo.secondary, lo.melee]) if (ref && !isKnownItem(ref.id)) err(`loadout: unknown item "${ref.id}"`);
+  for (const id of [lo.grenade, lo.equipment]) if (id && !isKnownItem(id)) err(`loadout: unknown item "${id}"`);
+
+  // Generated objects.
+  const byId = new Map(map.objects.map((o) => [o.id, o]));
+  const halfW = map.bounds.width / 2;
+  const halfH = map.bounds.height / 2;
+  for (const p of placements) {
+    const o = byId.get(p.id);
+    if (!o) {
+      err(`placement ${p.id} has no object`);
+      continue;
+    }
+    for (const id of itemIds(o)) if (!isKnownItem(id)) err(`${o.type} ${o.id}: unknown item "${id}"`);
+
+    const floor = analysis.floors[p.floorIndex];
+    if (!floor) {
+      err(`${o.id}: unknown floor ${p.floorIndex}`);
+      continue;
+    }
+    if (!analysis.reachable.has(floor.index)) err(`${o.type} ${o.id} is on an unreachable floor`);
+    const { x, y } = o.position;
+    if (x < floor.x1 - 1 || x > floor.x2 + 1) err(`${o.type} ${o.id} x=${x} is off its floor`);
+    const expectedY = yAt(floor, x) - p.offset;
+    if (Math.abs(y - expectedY) > 1) err(`${o.type} ${o.id} y=${y} expected ${expectedY.toFixed(1)}`);
+    if (Math.abs(x) > halfW || Math.abs(y) > halfH) err(`${o.type} ${o.id} is outside the map bounds`);
+
+    if (p.kind === "enemy" || p.kind === "boss" || p.kind === "turret") {
+      if (o.team !== 1 || o.bBot !== true) err(`enemy ${o.id} must be team 1 with bBot`);
+    }
+    if (p.kind === "ally" && o.team !== 0) err(`ally ${o.id} must be team 0`);
+  }
+
+  if (data.gameModeID === "op_elimination" && !map.objects.some((o) => o.team === 1)) {
+    err("op_elimination needs at least one enemy");
+  }
+  return errors;
+}
+
+/** Weapon/item ids an object references. */
+function itemIds(o: MapObject): string[] {
+  const ids: string[] = [];
+  if (typeof o.weaponId === "string") ids.push(o.weaponId);
+  if (Array.isArray(o.inventory)) for (const i of o.inventory as { id: string }[]) ids.push(i.id);
+  if (Array.isArray(o.items)) for (const i of o.items as { weaponId?: string }[]) if (i.weaponId) ids.push(i.weaponId);
+  for (const key of ["grenade", "equipment"] as const) {
+    const v = o[key];
+    if (typeof v === "string" && v !== "none") ids.push(v);
+  }
+  return ids;
+}

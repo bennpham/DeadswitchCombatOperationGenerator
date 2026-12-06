@@ -1,0 +1,5 @@
+node_modules/
+# Snapshot of the game's own map files (developer content, not ours to redistribute). Rebuild with `npm run scan`.
+data/
+# Generated operations and previews
+out/

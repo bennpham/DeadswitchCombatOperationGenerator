@@ -2,6 +2,10 @@
 
 These are things the files alone could not settle. Most can be answered by building a tiny operation in the editor, exporting it, and diffing the JSON. Save the probe exports to `D:\Users\benng\Downloads\Deadswitch Combat\probes\`.
 
+## Time limit (open)
+
+0. **Does `settings.timeLimit` (minutes) set the match timer?** `Operation_Thunder_Tempest_15min.json` sets it to 15. If the timer still shows 5:00, set "Time Limit" in the editor's operation settings, export, and look for where the editor writes it (maybe `data.timeLimit`). Also: does the editor offer "no limit"?
+
 ## Needed before M1
 
 1. **Does an exported file load back through the editor's Load File unchanged?** Round-trip `Warehouse.json` to confirm.
@@ -36,7 +40,8 @@ These are things the files alone could not settle. Most can be answered by build
 ## Needed before M4 and M5
 
 12. **Save one editor "Generate Map" output** (several seeds if possible) as the baseline for procedural geometry.
-13. **Movement measurements**, by testing on a test map in the editor:
+13. **Movement measurements**, by testing on a test map in the editor. The current guesses are in `src/map/movement.ts`: 110 px headroom (Battleship has a 129 px walkway players use), 110 px jump up, 220 px gap. They're cautious on purpose, since guessing low only hides floors.
+    Measure these:
     - maximum jump height
     - maximum jump gap
     - mantle reach
