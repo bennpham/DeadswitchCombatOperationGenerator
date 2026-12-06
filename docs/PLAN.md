@@ -76,7 +76,7 @@ FORMAT.md, IDEAS.md, PLAN.md and OPEN_QUESTIONS.md.
 
 ### M1: Minimum playable operation (done; verified in game 2026-12-05)
 
-The user played "Operation Thunder Tempest" (map_downturn, difficulty 2, seed 620064315): it loaded, everything was placed correctly, the weapon crates gave weapons, and the win fired when all enemies were dead. Follow-up: ops ran the default 5 minutes, so `--time-limit` was added (writes `settings.timeLimit`, auto-scaled by enemy count; awaiting in-game confirmation).
+The user played "Operation Thunder Tempest" (map_downturn, difficulty 2, seed 620064315): it loaded, everything was placed correctly, the weapon crates gave weapons, and the win fired when all enemies were dead. Follow-up: ops ran the default 5 minutes, so `--time-limit` was added (writes `settings.timeLimit`, auto-scaled by enemy count). Confirmed in game: a 15-minute op showed a 15:00 timer.
 
 What was built, and where it differs from the sketch above:
 - **Analysis** is `src/map/analyze.ts`: floors are the top edges of collision shapes, including sloped ones (Battleship's deck is rotated shapes), trimmed wherever there is less than 110 px of headroom. Floors are linked by walkable seams, jumps (110 px up, 220 px across), drops and ladders, and a breadth-first search from the spawn marks what's reachable.

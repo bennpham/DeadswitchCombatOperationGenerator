@@ -74,7 +74,7 @@ Every key is optional.
 | `bSelfDamage` | bool | |
 | `bDisableSpawn` | bool | Players are not auto-spawned. Use action `15/30` and then action `44` (see `op_demon_slayer`) |
 | `bFOW` | bool | Fog of war |
-| `timeLimit` | int (minutes) | Match length 🟡. Without it ops run 5 minutes (user playtest). Legacy ops set `gameData.settings.timeLimit: 5`, and the bundle has a `timeLimit` field and an `STR_TIME_LIMIT` "Time Limit" label, but no modern-format file uses it yet. The generator writes it here; **in-game confirmation pending** (OPEN_QUESTIONS) |
+| `timeLimit` | int (minutes) | Match length ✅. Without it ops run 5 minutes. `timeLimit: 15` gave a 15:00 timer in game (user playtest, `Operation_Thunder_Tempest_15min.json`). Whether 0 means "no limit" is untested |
 | `bDisableMapKey`, `bFriendlyFire` | bool | Found in the bundle only 🟡 |
 
 ---

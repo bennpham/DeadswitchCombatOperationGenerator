@@ -2,9 +2,9 @@
 
 These are things the files alone could not settle. Most can be answered by building a tiny operation in the editor, exporting it, and diffing the JSON. Save the probe exports to `D:\Users\benng\Downloads\Deadswitch Combat\probes\`.
 
-## Time limit (open)
+## Time limit
 
-0. **Does `settings.timeLimit` (minutes) set the match timer?** `Operation_Thunder_Tempest_15min.json` sets it to 15. If the timer still shows 5:00, set "Time Limit" in the editor's operation settings, export, and look for where the editor writes it (maybe `data.timeLimit`). Also: does the editor offer "no limit"?
+0. ~~**Does `settings.timeLimit` (minutes) set the match timer?**~~ **Yes**, confirmed in game with a 15-minute op. Still open: is there a "no limit" value (0? -1?)?
 
 ## Needed before M1
 
