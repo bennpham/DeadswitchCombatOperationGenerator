@@ -12,10 +12,10 @@ These are things the files alone could not settle. Most can be answered by build
    - **Play `Battleship_test.json` to the end:** does the game declare a win when every enemy is dead, including the turret, the drones, the infestor and the neutral dummy (`team:-1`)?
    - Does it add its own objective text or HUD?
    - Do `op_hostage`, `op_bomb` and `op_assassination` also work without triggers? Try `op_assassination` with the VIP preset.
-5. **Friendly units and hostages (not yet placed in any export).** Place one of each friendly or civilian unit the editor offers (ally soldier, hostage, any others) and export. We need to know:
-   - Is a hostage a `character` with a flag (like `bVIP`), or its own `type:"hostage"` as in legacy format A?
-   - What fields does the editor's ally preset write? Warehouse.json's 8 allies were bare `team:0` Delta soldiers with no `bBot`.
-   - Does the `op_hostage` game mode use them without triggers, and where is its rescue zone set?
+5. ~~**Friendly units and hostages.**~~ **Mostly answered by the second `Battleship_test.json` export:** a hostage is a `character` with `bHostage:true`; allies are plain `team:0` characters with a faction avatar; empty vehicles get crewed by bots on their own. See FORMAT.md §3.3 and §5.2.
+   - In `op_elimination` a hostage just stands still and does nothing (user playtest), so **the generator should not place hostages in elimination ops**. They only belong in `op_hostage` or in a scripted `mission` with rescue triggers.
+   - Still open: does `op_hostage` use `bHostage` characters without triggers (do they follow you once interacted with?), and where is its rescue zone set? Look in the operation settings with the game mode set to `op_hostage`.
+   - The user can't easily clear a full `op_elimination` map solo, so "the game ends when every enemy is dead" is accepted from the game-mode setting rather than playtested. Still worth checking whether turrets, drones and the `team:-1` dummy count.
 6. **Attachments:**
    - Are attachment IDs global (any `optic00NN` on any gun) or per weapon?
    - Does an invalid combination crash, or is it ignored?

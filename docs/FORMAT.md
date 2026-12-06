@@ -8,7 +8,7 @@ This is a reverse-engineered reference, built from game version `0.1.21-beta.3` 
 - `GAME\assets\json\operations\*.json`: 75 stock operations
 - `GAME\Workshop\*.json`: 3 user operations and 2 user maps
 - `D:\Users\benng\Downloads\Deadswitch Combat\Warehouse.json`: an editor export by the user (`mission` mode, 8 allies, no triggers)
-- `D:\Users\benng\Downloads\Deadswitch Combat\Battleship_test.json`: an editor export by the user (`op_elimination`, custom loadout, one of each enemy preset, turret, drones, infestor; game version `0.1.21-beta.3`)
+- `D:\Users\benng\Downloads\Deadswitch Combat\Battleship_test.json`: an editor export by the user (`op_elimination`, custom loadout, one of each enemy preset, turret, drones, infestor, 3 allies, a hostage, an empty tank; game version `0.1.21-beta.3`)
 - `GAME\bundle.bin`: the compiled NW.js snapshot. It is not readable as source, so it was only scanned for strings.
 
 **Confidence markers:** ✅ seen and consistent across files · 🟡 inferred from usage · ❓ guess, verify in the editor (see [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)).
@@ -219,7 +219,7 @@ Optional fields:
 | `car` (drones) | `vehicleType` | `ugv`, `rcxd`, with `bBot:true`, `team:1` and `enemyConfig{distance, bRequireLOS}` (engagement range in px) ✅ |
 | `helicopter` | `vehicleType` | `mh6`, `cobra`, `kiowa`, `harrier`, `blackhawk`. The bundle also has `osprey`, `pavelow`, `reaper` and `dragonfire` |
 | `car` | `vehicleType` | `growler`, `mrap`, `lav25`, `quad` |
-| `tank` | `vehicleType` | `abrams`, `t90` |
+| `tank` | `vehicleType` | `abrams`, `t90`. An editor-placed tank has **no `team` and no crew**: `{"type":"tank","vehicleType":"abrams","bRespawn":false}`. In play, a friendly bot climbed in and fought with it, so **AI bots take empty vehicles on their own** ✅ (user playtest of `Battleship_test.json`) |
 | Vehicle options | | `bBot`, `team`, `bGodMode`, `bDisabled`, `bHideHealthBar`, `bUseSimplePathfinding`, `destination`, `seats`, `interactTriggerId`, `enemyConfig{bIgnoreEnemies}` |
 | `animal` | `animalType` | `chicken` |
 | `spawner` | `objectType` | `infestor` and others, with `infestorType`, `team`, `numObjects`, `numTotalObjects`, `respawnTime` (s), `health`, `botSkill`, `bDisableSpawns` |
@@ -435,6 +435,8 @@ trigger_win       event 15/28 id:obj_1 bComplete → 9 result:1 condition:5 winn
 | Alpha Juggernaut | As Juggernaut, plus `health:500`, `botSkill:5`, `speedMultiplier:1.5`, `damageModifiers` all 0.1, `avatarScale:1.2`, `avatar.armScale`/`headScale`, `reward:1000`, `bDisableDroppedWeapons`, minigun + rpg + machete |
 | Zombie | `zombieType:"zombie"`, `inventory:[{"id":"zombie"}]`, zombie avatar (`hand_zombie`) |
 | Training dummy | `team:-1`, `bBot:false`, `bRobot:true`, `material:4`, `inventory:[{"id":"none"}]`, `hand_dummy`/`legs_dummy` |
+| Ally soldier | Same shape as the generic enemy but `team:0`, with no `bBot`. The faction look comes from the avatar: Delta (`delta_sleeve`, `hand_delta`, `legs_delta`), GSG9 (`gsg9_sleeves`, `legs_gsg9`), GIGN (`gign_sleeves`, `legs_gign`). `botSkill` 4–5 seen |
+| Hostage | `bHostage:true`, `team:0`, `bBot:true`, `bInteractable:true`, `interactTeam:0`, `bLimitInteractions`, `bDisableCover`, `bDisableInteraction`, `bDisableParachute`, `bIgnoreCommands`, `damageMultiplier:0`, `botSkill:5`, `priority:10`, `inventory:[{"id":"none"}]`, civilian avatar (`legs_jeans`, `hand_none`). So a hostage is a **character with a flag**, not the legacy `type:"hostage"` ✅ |
 
 New character fields from this export: `bVIP`, `bDisableInventory`, `bDisableDroppedWeapons`, `bRobot`, `avatarScale`, `avatar.armScale`, `avatar.headScale`, and `melee` as a string (`"none"`).
 - **Identity:** `name`, `nameFontSize`, `avatar{}`, `presetId` (an int; 11, 12, 14 and 15 seen for zombies), `zombieType`.
