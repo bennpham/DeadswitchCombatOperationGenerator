@@ -95,6 +95,25 @@ describe("generateOperation on the fixture map", () => {
     }
   });
 
+  it("waves may bring a juggernaut by difficulty (never at 1), hunting and health-scaled like the rest", () => {
+    const juggernautsIn = (difficulty: Difficulty, seed: number, enemyHealth = 1) => {
+      const r = generateOperation({ ...base, map: testMap(), seed, difficulty, side: "left", ambushes: 2, mission: "hostage", reinforcements: "grab", enemyHealth });
+      expect(validateOperation(r.envelope, r.analysis, r.placements, r.spawnPoints)).toEqual([]);
+      const spawns = ((r.envelope.data.map.triggers ?? []) as Trigger[]).flatMap((t) => t.actions.filter(isSpawnAction).map((a) => a.gameEvent));
+      const juggernauts = spawns.filter((g) => g.bJuggernaut === true);
+      expect(r.summary.waveJuggernauts).toBe(juggernauts.length);
+      return juggernauts;
+    };
+    for (let seed = 1; seed <= 20; seed++) expect(juggernautsIn(1, seed)).toEqual([]);
+    const brutal = Array.from({ length: 20 }, (_, i) => juggernautsIn(5, i + 1, 2)).flat();
+    expect(brutal.length).toBeGreaterThan(0);
+    for (const j of brutal) {
+      expect(j.team).toBe(1);
+      expect(j.bExplore).toBe(true);
+      expect(j.healthMultiplier).toBe(2);
+    }
+  });
+
   it("ambushes: 0 adds none, auto skips elimination, a number works there, the count is capped by room", () => {
     const none = generateOperation({ ...base, map: testMap(), seed: 3, difficulty: 5, side: "left", ambushes: 0, mission: "hostage" });
     expect(none.summary.ambushes).toEqual({ zones: 0, soldiers: 0 });

@@ -2,9 +2,10 @@
 
 import { FLOOR_OFFSET } from "../catalog/offsets";
 import type { EnemyFaction } from "../catalog/factions";
+import { JUGGERNAUT } from "../catalog/presets";
 import type { MapObject } from "../core/types";
 import type { Spot } from "../map/placement";
-import { type BuildContext, round } from "./context";
+import { type BuildContext, type Difficulty, round } from "./context";
 import { type EnemyRole, soldierFields } from "./enemies";
 import { Act, type TriggerAction, sensorZone } from "./triggers";
 
@@ -12,10 +13,13 @@ import { Act, type TriggerAction, sensorZone } from "./triggers";
 const STAGGER_MS = 900;
 /** Sensor box size: about a room wide, a bit taller than a character. */
 export const ZONE = { width: 420, height: 260 };
+/** Chance that a wave (one reinforcement wave or one ambush squad) brings a juggernaut. */
+export const WAVE_JUGGERNAUT_CHANCE: Record<Difficulty, number> = { 1: 0, 2: 0.05, 3: 0.15, 4: 0.3, 5: 0.5 };
 
 /**
  * Spawn actions for `size` soldiers spread over `spots`, staggered so they don't stack.
- * Records each spot in ctx.spawnPoints so the validator and preview see it.
+ * Records each spot in ctx.spawnPoints so the validator and preview see it. By difficulty, the
+ * last soldier may be a juggernaut instead (same wave size; being slow, he comes last anyway).
  */
 export function waveActions(
   ctx: BuildContext,
@@ -36,12 +40,16 @@ export function waveActions(
     ctx.spawnPoints.push(point);
     return point;
   });
+  const chance = WAVE_JUGGERNAUT_CHANCE[ctx.difficulty];
+  // No roll at all where the chance is 0, so those seeds don't change.
+  const juggernaut = size >= 2 && chance > 0 && ctx.rng.chance(chance);
   const actions: TriggerAction[] = [];
   for (let i = 0; i < size; i++) {
     const point = points[i % points.length]!;
-    const role: EnemyRole = ctx.rng.pick(["rifleman", "rifleman", "cqb", "cqb", "heavy"]);
     const fields = {
-      ...soldierFields(ctx, faction, role),
+      ...(juggernaut && i === size - 1
+        ? structuredClone(JUGGERNAUT)
+        : soldierFields(ctx, faction, ctx.rng.pick<EnemyRole>(["rifleman", "rifleman", "cqb", "cqb", "heavy"]))),
       // Same flags the stock escape waves use (op_power_outage): roam and hunt the players.
       bRequireLOS: true,
       bExplore: true,

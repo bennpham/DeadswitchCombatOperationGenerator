@@ -111,6 +111,8 @@ export interface GenerateSummary {
   sabotage: SabotageSummary | null;
   environment: EnvironmentSummary;
   ambushes: AmbushSummary;
+  /** Juggernauts among the triggered spawns (reinforcements and ambushes). */
+  waveJuggernauts: number;
   /** How objective waves are triggered. */
   reinforcementMode: ReinforcementMode;
   /** Hit-point multipliers (1 = normal). */
@@ -296,6 +298,7 @@ export function generateOperation(params: GenerateParams): GenerateResult {
       sabotage,
       environment,
       ambushes,
+      waveJuggernauts: triggers.reduce((n, t) => n + t.actions.filter((a) => isSpawnAction(a) && a.gameEvent.bJuggernaut === true).length, 0),
       reinforcementMode,
       health: { enemies: params.enemyHealth ?? 1, allies: params.allyHealth ?? 1 },
       allies,

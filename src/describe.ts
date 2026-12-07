@@ -61,6 +61,7 @@ export function summaryLines(s: GenerateSummary): string[] {
     lines.push(`  Health:   enemies x${s.health.enemies}, allies x${s.health.allies}`);
   }
   if (s.ambushes.zones) lines.push(`  Ambushes: ${s.ambushes.zones} trigger zone(s), ${s.ambushes.soldiers} soldiers in all`);
+  if (s.waveJuggernauts) lines.push(`  Waves:    ${s.waveJuggernauts} juggernaut(s) among the reinforcements/ambushers`);
   if (s.environment.time !== "day" || s.environment.weather) {
     lines.push(`  Setting:  ${s.environment.time}, ${s.environment.weather || "clear"} weather`);
   }
