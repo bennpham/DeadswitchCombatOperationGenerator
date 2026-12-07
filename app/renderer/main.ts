@@ -20,6 +20,7 @@ declare global {
 const api = window.api;
 
 const STORAGE_KEY = "dsc-opgen-options";
+const SECTIONS_KEY = "dsc-opgen-closed-sections";
 const OPTION_KEYS = Object.keys(OPTION_DEFAULTS) as OptionKey[];
 
 const LABELS: Record<string, Record<string, string>> = {
@@ -66,6 +67,7 @@ async function start(): Promise<void> {
   setGame(init.game);
   writeForm({ ...OPTION_DEFAULTS, ...loadSaved() });
   seedInput.value = String(randomSeed());
+  restoreSections();
 
   form.addEventListener("input", () => {
     syncRelevance();
@@ -132,7 +134,7 @@ function setGame(g: GameInfo | null): void {
 }
 
 async function run(): Promise<void> {
-  const options = readForm();
+  const options = activeOptions();
   for (const key of OPTION_KEYS) field(key).closest(".row")?.classList.remove("invalid");
   const parsed = parseOptions(options);
   const seed = Number(seedInput.value);
@@ -140,6 +142,8 @@ async function run(): Promise<void> {
   if (!parsed.ok) {
     for (const e of parsed.errors) {
       field(e.key).closest(".row")?.classList.add("invalid");
+      const section = field(e.key).closest("details");
+      if (section) section.open = true;
       problems.push(`${labelOf(e.key)} ${e.message}`);
     }
   }
@@ -247,12 +251,45 @@ function writeForm(v: Partial<OptionValues>): void {
   syncRelevance();
 }
 
-/** Dim the options the chosen mission ignores (all stay usable with Random). */
+/** Hide the options the chosen mission ignores (all show with Random). */
 function syncRelevance(): void {
   const mission = field("mission").value;
   for (const row of form.querySelectorAll<HTMLElement>(".row[data-for]")) {
-    const forMissions = row.dataset.for!.split(" ");
-    row.classList.toggle("off", mission !== "random" && !forMissions.includes(mission));
+    row.hidden = mission !== "random" && !row.dataset.for!.split(" ").includes(mission);
+  }
+}
+
+/**
+ * The form's options, with hidden ones at their defaults. A hidden option only matters to other
+ * missions, so the op is the same; this keeps the CLI command short and a stale value in a
+ * hidden field from blocking Generate. The form itself keeps the value for when it shows again.
+ */
+function activeOptions(): OptionValues {
+  const out = readForm();
+  for (const key of OPTION_KEYS) {
+    if (field(key).closest<HTMLElement>(".row")?.hidden) out[key] = OPTION_DEFAULTS[key];
+  }
+  return out;
+}
+
+/** Remember which form sections are collapsed. */
+function restoreSections(): void {
+  const sections = [...form.querySelectorAll<HTMLDetailsElement>("details.section")];
+  let closed: unknown = [];
+  try {
+    closed = JSON.parse(localStorage.getItem(SECTIONS_KEY) ?? "[]");
+  } catch {
+    // Unreadable: all open.
+  }
+  for (const d of sections) {
+    if (Array.isArray(closed) && closed.includes(d.id)) d.open = false;
+    d.addEventListener("toggle", () => {
+      try {
+        localStorage.setItem(SECTIONS_KEY, JSON.stringify(sections.filter((x) => !x.open).map((x) => x.id)));
+      } catch {
+        // Storage off: not remembered.
+      }
+    });
   }
 }
 

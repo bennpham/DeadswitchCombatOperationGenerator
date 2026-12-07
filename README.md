@@ -28,7 +28,7 @@ npm run dev        # run it from source (hot reload)
 npm run dist:win   # build the Windows installer into release/
 ```
 
-An Electron app with every option below as a form. It finds Deadswitch Combat in your Steam libraries (or use **Game folder…** to point at it) and reads the maps from there, read-only, so it needs no `npm run scan` and ships none of the game's files. **Generate** shows the map preview and the briefing; **Save operation…** writes the `.json` for the editor's Load File (it won't save into the game folder); **New operation** rolls a new seed. **Copy CLI command** gives the matching `npm run gen` command: the same seed and options make the same op in both.
+An Electron app with every option below as a form. It finds Deadswitch Combat in your Steam libraries (or use **Game folder…** to point at it) and reads the maps from there, read-only, so it needs no `npm run scan` and ships none of the game's files. The form hides options the chosen mission doesn't use, and the seed sits above the preview. **Generate** shows the map preview and the briefing; **Save operation…** writes the `.json` for the editor's Load File (it won't save into the game folder); **New operation** rolls a new seed. **Copy CLI command** gives the matching `npm run gen` command: the same seed and options make the same op in both.
 
 ## Generate an operation from the command line
 
