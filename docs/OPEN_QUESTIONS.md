@@ -44,6 +44,14 @@ These are things the files alone could not settle. Most can be answered by build
    - Is there a built-in follow?
 11. **`numExecutions` semantics** when the field is missing: is it truly unlimited?
 
+## Zombie and chicken probes
+
+All answered by the probe ops from `npx tsx scripts/probe-factions.ts` (user playtest, 2026-12-07). Run them again after a game update.
+
+16. ~~**Unproven zombie types.**~~ **All load and fight** in format B (`probe_zombie_types`), and killing every zombie wins `op_elimination`.
+17. ~~**Monster VIPs.**~~ **Yes**: killing Patient Zero (`probe_zombie_vip`) or the Rooster King (`probe_chicken_vip`) wins `op_assassination`.
+18. ~~**Animals.**~~ **Yes** to all: triggers spawn them (`probe_chicken_hostage`), `bBot` is harmless, and `healthMultiplier` works on them.
+
 ## Needed before M4 and M5
 
 12. **Save one editor "Generate Map" output** (several seeds if possible) as the baseline for procedural geometry.

@@ -4,6 +4,7 @@
 import { IdGen } from "./core/ids";
 import { Rng } from "./core/rng";
 import type { DscMap, Envelope, GameModeId, MapObject, Rect } from "./core/types";
+import { isHeavyUnit } from "./catalog/creatures";
 import { ENEMY_FACTIONS, type EnemyFaction } from "./catalog/factions";
 import { type MapAnalysis, analyzeMap } from "./map/analyze";
 import { DEFAULT_MOVEMENT, type Movement } from "./map/movement";
@@ -75,7 +76,7 @@ export interface GenerateParams {
   enemyHealth?: number;
   /** Multiplies friendly AI hit points (allies, not hostages). Default 1. */
   allyHealth?: number;
-  /** Enemy faction id, or "random". */
+  /** Enemy faction id, or "random" (the human factions only). */
   faction?: string;
   /** Player role, or "random". */
   role?: PlayerRole | "random";
@@ -101,6 +102,8 @@ export interface GenerateSummary {
   difficulty: Difficulty;
   mission: Mission;
   faction: string;
+  /** Briefing names for the faction's units, heavy and boss ("zombies", "zombie juggernaut", "Abomination"). */
+  factionNames: { units: string; heavy: string; boss: string };
   role: PlayerRole;
   side: "left" | "right";
   loadout: string;
@@ -111,7 +114,7 @@ export interface GenerateSummary {
   sabotage: SabotageSummary | null;
   environment: EnvironmentSummary;
   ambushes: AmbushSummary;
-  /** Juggernauts among the triggered spawns (reinforcements and ambushes). */
+  /** Juggernauts (or the faction's heavies) among the triggered spawns (reinforcements and ambushes). */
   waveJuggernauts: number;
   /** How objective waves are triggered. */
   reinforcementMode: ReinforcementMode;
@@ -236,12 +239,12 @@ export function generateOperation(params: GenerateParams): GenerateResult {
   const name = operationName(root.fork("name"));
   const objective =
     mission === "hostage"
-      ? `Rescue ${hostages!.hostages === 1 ? "the hostage" : `${hostages!.hostages} hostages`} held by ${faction.label} forces and carry them back to the start.`
+      ? `Rescue ${hostages!.hostages === 1 ? "the hostage" : `${hostages!.hostages} hostages`} held by ${faction.forces} and carry them back to the start.`
       : mission === "sabotage"
-        ? `Plant a bomb at ${sabotage!.bombs === 1 ? "the target" : `all ${sabotage!.bombs} targets`} held by ${faction.label} forces and defend each until it blows.`
+        ? `Plant a bomb at ${sabotage!.bombs === 1 ? "the target" : `all ${sabotage!.bombs} targets`} held by ${faction.forces} and defend each until it blows.`
       : mission === "assassination"
-        ? `Assassinate the VIP protected by ${faction.label} forces.`
-        : `Eliminate all ${faction.label} forces.`;
+        ? `Assassinate the VIP protected by ${faction.forces}.`
+        : `Eliminate all ${faction.forces}.`;
   const environment = applyEnvironment(map, root.fork("environment"), params.time, params.weather);
   const conditions = [
     environment.time !== "day" ? environment.time[0]!.toUpperCase() + environment.time.slice(1) : "",
@@ -288,6 +291,7 @@ export function generateOperation(params: GenerateParams): GenerateResult {
       difficulty: params.difficulty,
       mission,
       faction: faction.id,
+      factionNames: { units: faction.units, heavy: faction.heavy, boss: faction.boss },
       role,
       side,
       loadout: describeLoadout(loadout),
@@ -298,7 +302,7 @@ export function generateOperation(params: GenerateParams): GenerateResult {
       sabotage,
       environment,
       ambushes,
-      waveJuggernauts: triggers.reduce((n, t) => n + t.actions.filter((a) => isSpawnAction(a) && a.gameEvent.bJuggernaut === true).length, 0),
+      waveJuggernauts: triggers.reduce((n, t) => n + t.actions.filter((a) => isSpawnAction(a) && isHeavyUnit(a.gameEvent)).length, 0),
       reinforcementMode,
       health: { enemies: params.enemyHealth ?? 1, allies: params.allyHealth ?? 1 },
       allies,
@@ -330,19 +334,21 @@ function applyHealth(objects: MapObject[], triggers: Trigger[], placements: Plac
     if (mult !== 1) o.healthMultiplier = mult;
   };
   for (const o of objects) {
-    if (o.type !== "character") continue;
+    if (o.type !== "character" && o.type !== "animal") continue;
     if (o.team === 1) scale(o, enemy);
     else if (allyIds.has(o.id)) scale(o, ally);
   }
   for (const t of triggers) {
     for (const a of t.actions) {
-      if (isSpawnAction(a) && a.gameEvent.type === "character" && a.gameEvent.team === 1) scale(a.gameEvent, enemy);
+      const g = a.gameEvent;
+      if (isSpawnAction(a) && (g.type === "character" || g.type === "animal") && g.team === 1) scale(g, enemy);
     }
   }
 }
 
 function pickFaction(rng: Rng, id: string | undefined): EnemyFaction {
-  if (!id || id === "random") return rng.pick(ENEMY_FACTIONS);
+  // Zombies and chickens only when asked for by name (the user's choice).
+  if (!id || id === "random") return rng.pick(ENEMY_FACTIONS.filter((f) => f.inRandom));
   const found = ENEMY_FACTIONS.find((f) => f.id === id);
   if (!found) throw new Error(`Unknown faction "${id}". Known: ${ENEMY_FACTIONS.map((f) => f.id).join(", ")}`);
   return found;

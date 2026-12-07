@@ -2,24 +2,23 @@
 
 import { FLOOR_OFFSET } from "../catalog/offsets";
 import type { EnemyFaction } from "../catalog/factions";
-import { JUGGERNAUT } from "../catalog/presets";
 import type { MapObject } from "../core/types";
 import type { Spot } from "../map/placement";
 import { type BuildContext, type Difficulty, round } from "./context";
-import { type EnemyRole, soldierFields } from "./enemies";
+import { type EnemyRole, enemyFields, enemyHeavy, unitOffset } from "./enemies";
 import { Act, type TriggerAction, sensorZone } from "./triggers";
 
 /** Gap between soldiers coming out of the same spawn point. */
 const STAGGER_MS = 900;
 /** Sensor box size: about a room wide, a bit taller than a character. */
 export const ZONE = { width: 420, height: 260 };
-/** Chance that a wave (one reinforcement wave or one ambush squad) brings a juggernaut. */
+/** Chance that a wave (one reinforcement wave or one ambush squad) brings a juggernaut (or the faction's heavy). */
 export const WAVE_JUGGERNAUT_CHANCE: Record<Difficulty, number> = { 1: 0, 2: 0.05, 3: 0.15, 4: 0.3, 5: 0.5 };
 
 /**
- * Spawn actions for `size` soldiers spread over `spots`, staggered so they don't stack.
+ * Spawn actions for `size` faction units spread over `spots`, staggered so they don't stack.
  * Records each spot in ctx.spawnPoints so the validator and preview see it. By difficulty, the
- * last soldier may be a juggernaut instead (same wave size; being slow, he comes last anyway).
+ * last unit may be the faction's heavy instead (same wave size; being slow, he comes last anyway).
  */
 export function waveActions(
   ctx: BuildContext,
@@ -29,12 +28,13 @@ export function waveActions(
   label: string,
   firstDelay: number,
 ): TriggerAction[] {
+  const offset = FLOOR_OFFSET[unitOffset(faction)];
   const points = spots.map((spot) => {
     const point = {
       x: round(spot.x),
-      y: round(spot.surfaceY - FLOOR_OFFSET.character),
+      y: round(spot.surfaceY - offset),
       floorIndex: spot.floor.index,
-      offset: FLOOR_OFFSET.character,
+      offset,
       label,
     };
     ctx.spawnPoints.push(point);
@@ -48,8 +48,8 @@ export function waveActions(
     const point = points[i % points.length]!;
     const fields = {
       ...(juggernaut && i === size - 1
-        ? structuredClone(JUGGERNAUT)
-        : soldierFields(ctx, faction, ctx.rng.pick<EnemyRole>(["rifleman", "rifleman", "cqb", "cqb", "heavy"]))),
+        ? enemyHeavy(ctx, faction)
+        : enemyFields(ctx, faction, ctx.rng.pick<EnemyRole>(["rifleman", "rifleman", "cqb", "cqb", "heavy"]))),
       // Same flags the stock escape waves use (op_power_outage): roam and hunt the players.
       bRequireLOS: true,
       bExplore: true,

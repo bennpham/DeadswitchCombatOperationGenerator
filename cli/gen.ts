@@ -4,7 +4,7 @@
 //                  [--bombs N] [--defend-time auto|seconds]
 //                  [--time day|dusk|blackout|random] [--weather map|clear|rain|snow|desert|forest|random] [--hostages N] [--reinforcements grab|zone|off]
 //                  [--ambushes auto|0-5] [--enemy-health 1] [--ally-health 1]
-//                  [--map map_warehouse|random] [--difficulty 1-5] [--faction militia|spetsnaz|opfor|random]
+//                  [--map map_warehouse|random] [--difficulty 1-5] [--faction militia|spetsnaz|opfor|zombies|chickens|random]
 //                  [--role assault|cqb|marksman|support|demolitions|scavenger|random] [--allies 2]
 //                  [--side left|right|random] [--time-limit auto|minutes]
 //                  [--seed 123] [--count 1] [--out out] [--no-preview]

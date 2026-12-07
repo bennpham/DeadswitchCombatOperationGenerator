@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { IdGen } from "../src/core/ids";
 import { Rng } from "../src/core/rng";
+import { bigRooster, rooster, roosterKing } from "../src/catalog/creatures";
 import { ALLY_LOOKS, ENEMY_FACTIONS } from "../src/catalog/factions";
 import { ALPHA_JUGGERNAUT, JUGGERNAUT, SENTRY_TURRET } from "../src/catalog/presets";
 import { CATEGORIES, isKnownItem } from "../src/catalog/weapons";
@@ -51,6 +52,7 @@ describe("catalog", () => {
       ...ALLY_LOOKS.flatMap((a) => [...a.primary, ...a.secondary]),
       ...[JUGGERNAUT, ALPHA_JUGGERNAUT].flatMap((p) => [...p.inventory.map((i) => i.id), p.grenade]),
       SENTRY_TURRET.weaponId,
+      ...[rooster(3), bigRooster(3), roosterKing(3)].flatMap((p) => (p.inventory as { id: string }[]).map((i) => i.id)),
     ]);
     expect([...used].filter((id) => !isKnownItem(id))).toEqual([]);
   });

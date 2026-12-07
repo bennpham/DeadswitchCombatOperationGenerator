@@ -28,6 +28,7 @@ export function previewMarkers(result: GenerateResult): Marker[] {
 /** The briefing: one entry per line, continuation lines indented. */
 export function summaryLines(s: GenerateSummary): string[] {
   const e = s.enemies;
+  const n = s.factionNames;
   const mode = s.reinforcementMode;
   const lines = [
     `${s.name}  (${s.mission}, ${s.mapId}, difficulty ${s.difficulty}, seed ${s.seed}, start ${s.side}, ${s.timeLimit} min)`,
@@ -35,33 +36,33 @@ export function summaryLines(s: GenerateSummary): string[] {
   if (s.hostages) {
     lines.push(`  Rescue:   ${s.hostages.hostages} hostage(s), ${s.hostages.guards} guards. Carry them back to your start point.`);
     if (s.hostages.reinforcements) {
-      lines.push(`            Grabbing a hostage calls in reinforcements (${s.hostages.reinforcements} soldiers in all, ${mode} trigger).`);
+      lines.push(`            Grabbing a hostage calls in reinforcements (${s.hostages.reinforcements} ${n.units} in all, ${mode} trigger).`);
     }
   }
   lines.push(
-    `  Enemies:  ${e.soldiers} ${s.faction} soldiers` +
-      (e.juggernauts ? `, ${e.juggernauts} juggernaut(s)` : "") +
-      (e.bosses ? `, ${e.bosses} alpha juggernaut` : "") +
+    `  Enemies:  ${e.soldiers} ${n.units === "soldiers" ? `${s.faction} soldiers` : n.units}` +
+      (e.juggernauts ? `, ${e.juggernauts} ${n.heavy}(s)` : "") +
+      (e.bosses ? `, ${e.bosses} ${n.boss}` : "") +
       (e.turrets ? `, ${e.turrets} sentry turret(s)` : "") +
       (e.drones ? `, ${e.drones} drone(s)` : ""),
   );
   if (s.sabotage) {
     lines.push(`  Sabotage: ${s.sabotage.bombs} bomb target(s), ${s.sabotage.guards} guards. Plant and defend each for ${s.sabotage.defendTime} s.`);
     if (s.sabotage.reinforcements) {
-      lines.push(`            Planting calls in reinforcements (${s.sabotage.reinforcements} soldiers in all, ${mode} trigger).`);
+      lines.push(`            Planting calls in reinforcements (${s.sabotage.reinforcements} ${n.units} in all, ${mode} trigger).`);
     }
   }
   if (s.assassination) {
     lines.push(`  Target:   the VIP, ${s.assassination.bodyguards} bodyguards. Kill the VIP to win.`);
     if (s.assassination.reinforcements) {
-      lines.push(`            Shooting the VIP calls in reinforcements (${s.assassination.reinforcements} soldiers, ${mode} trigger).`);
+      lines.push(`            Shooting the VIP calls in reinforcements (${s.assassination.reinforcements} ${n.units}, ${mode} trigger).`);
     }
   }
   if (s.health.enemies !== 1 || s.health.allies !== 1) {
     lines.push(`  Health:   enemies x${s.health.enemies}, allies x${s.health.allies}`);
   }
-  if (s.ambushes.zones) lines.push(`  Ambushes: ${s.ambushes.zones} trigger zone(s), ${s.ambushes.soldiers} soldiers in all`);
-  if (s.waveJuggernauts) lines.push(`  Waves:    ${s.waveJuggernauts} juggernaut(s) among the reinforcements/ambushers`);
+  if (s.ambushes.zones) lines.push(`  Ambushes: ${s.ambushes.zones} trigger zone(s), ${s.ambushes.soldiers} ${n.units} in all`);
+  if (s.waveJuggernauts) lines.push(`  Waves:    ${s.waveJuggernauts} ${n.heavy}(s) among the reinforcements/ambushers`);
   if (s.environment.time !== "day" || s.environment.weather) {
     lines.push(`  Setting:  ${s.environment.time}, ${s.environment.weather || "clear"} weather`);
   }

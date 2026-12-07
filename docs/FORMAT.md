@@ -233,7 +233,7 @@ Optional fields:
 | `car` | `vehicleType` | `growler`, `mrap`, `lav25`, `quad` |
 | `tank` | `vehicleType` | `abrams`, `t90`. An editor-placed tank has **no `team` and no crew**: `{"type":"tank","vehicleType":"abrams","bRespawn":false}`. In play, a friendly bot climbed in and fought with it, so **AI bots take empty vehicles on their own** ✅ (user playtest of `Battleship_test.json`) |
 | Vehicle options | | `bBot`, `team`, `bGodMode`, `bDisabled`, `bHideHealthBar`, `bUseSimplePathfinding`, `destination`, `seats`, `interactTriggerId`, `enemyConfig{bIgnoreEnemies}` |
-| `animal` | `animalType` | `chicken` |
+| `animal` | `animalType` | `chicken` (the only animal in the game). Enemy chickens in stock `op_chicken_slaughter` (`op_elimination`): `team:1`, `botSkill:3`, `speedMultiplier:0.8`, `bDisableSprint`, `bRequireLOS`, `bCanInvestigate`. Its "Rooster" adds `size:1.5`, `health:"{game.difficulty * 750}"`, `name`, `nameFontSize:20`, `tint:11751472`, `speedMultiplier:0.5` and `inventory:[{"id":"flamethrower"}]` (chickens can hold weapons) ✅. They stand about 40 px above the floor (roosters about 49) |
 | `spawner` | `objectType` | `infestor` and others, with `infestorType`, `team`, `numObjects`, `numTotalObjects`, `respawnTime` (s), `health`, `botSkill`, `bDisableSpawns` |
 
 ### 3.4 Pickups ("guns lying around") ✅
@@ -490,6 +490,10 @@ New character fields from this export: `bVIP`, `bDisableInventory`, `bDisableDro
   - also `un_generic` and `juggernaut`
   - Not every combination exists. The confirmed ones are listed in the legacy files. How format B selects a preset (`presetId` int or string) is ❓.
 - **Zombies:** `zombie_generic`, `zombie_armored`, `zombie_fat`, `zombie_exploder`, `zombie_spitter`, `zombie_sprinter`, `zombie_juggernaut`, and `_boss` variants of exploder, spitter and sprinter.
+  - In format B, `zombieType` takes these values. ✅ means proven: `zombie` (the editor preset), plus `zombie_armored`, `zombie_fat` and `zombie_spitter` (spawned by triggers in `op_power_outage`, with no avatar or inventory) and `zombie_sprinter` (`op_demon_slayer`, with `inventory:[{"id":"zombie"}]`). The others (`zombie_generic`, `zombie_exploder`, `zombie_juggernaut`, `zombie_{exploder,spitter,sprinter}_boss`) come from the bundle and the legacy ops, and are ✅ too: one of each loaded and fought, and killing them all won `op_elimination` (user playtest of `probe_zombie_types`, 2026-12-07). `scripts/probe-factions.ts` makes that op.
+  - `op_demon_slayer`'s DEMON is a proven boss pattern: `zombie_sprinter` with `health`, `avatarScale:1.2`, `avatarConfig{headScale,handScale}`, `name`, `bRegenHealth`.
+
+**Zombie and chicken factions (generator, `src/catalog/creatures.ts`).** `--faction zombies` / `chickens` fill the usual enemy slots with creatures. Zombie types follow the roles: rifleman → `zombie`/`zombie_generic`, cqb → sprinter, heavy → armored/fat, marksman → spitter, rocketeer → exploder. Juggernauts become `zombie_juggernaut` and the boss is a `*_boss` "Abomination". Chickens are plain chickens, with Roosters as the heavies and a "Big Rooster" boss. They come in hordes (1.5×), with no turrets or drones. Every enemy gets `bBot:true`, chickens included (the stock chickens have none). The assassination target is a monster with `bVIP`: "Patient Zero" (a DEMON-style sprinter) or "The Rooster King". ✅ Killing either wins `op_assassination`. Triggers can spawn animals (hostage reinforcements and ambushes), `bBot` is harmless on them, and `healthMultiplier` works on them (user playtests of the four probe ops, 2026-12-07).
 - **Infestors:** `infestor`, `infestor_ranged`, `infestor_king`.
 - **Spawner IDs (legacy):** `SPAWNER_ZOMBIE`, `SPAWNER_INFESTOR`, `SPAWNER_JUGGERNAUT`, `SPAWNER_RUS`, `SPAWNER_GIGN`, `SPAWNER_USMC`, `SPAWNER_GSG9`, `SPAWNER_OPFOR`, `SPAWNER_RANDOM`.
 

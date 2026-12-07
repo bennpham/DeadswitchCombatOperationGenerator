@@ -10,6 +10,7 @@ A random operation (co-op mission) generator for Deadswitch Combat, a 2D side-sc
 - `npm run gen -- --help`: generate operations into `out/`.
 - `npm run dev`: the Electron app with hot reload. `npm run build` (typecheck + bundle into `dist/`), `npm run dist:win` (installer into `release/`). Options and their checks live in `src/options.ts`, shared with the CLI: add a new option there, then to `cli/gen.ts` and `app/renderer/index.html`.
 - `npm run typecheck && npm test`: the gate. `npm run smoke`: 50 seeds × every playable map.
+- `npx tsx scripts/probe-factions.ts [mapId]`: probe ops in `out/probes/` that check the zombie and chicken features no stock op proves (every zombie type, monster VIPs, animals spawned by triggers). All passed on 2026-12-07; rerun after a game update. Each prints what to check in game.
 - `npx tsx scripts/preview-maps.ts [mapId]`: floor/reachability previews to `out/maps/`. Look at the PNG when changing `src/map/`.
 
 ## Rules

@@ -4,6 +4,8 @@
 
 export const FLOOR_OFFSET = {
   character: 75,
+  /** Chickens: median over stock op_chicken_slaughter (chickens ~38, 1.5x roosters ~49). */
+  animal: 40,
   weapon: 15,
   ammo_pack: 10,
   crate: 28,

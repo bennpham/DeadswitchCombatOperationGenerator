@@ -8,7 +8,7 @@ import { HOSTAGE, HOSTAGE_HAIR_COLORS } from "../catalog/presets";
 import type { MapObject } from "../core/types";
 import type { Spot } from "../map/placement";
 import { type BuildContext, type Difficulty, addAt, depthWeight } from "./context";
-import { type EnemyRole, addSoldier, spawnSafeRadius } from "./enemies";
+import { type EnemyRole, addEnemy, spawnSafeRadius } from "./enemies";
 import { type ReinforcementMode, addObjectiveWave } from "./reinforcements";
 
 export const MAX_HOSTAGES = 4;
@@ -77,7 +77,7 @@ export function buildHostages(
       });
       if (!guardSpot) continue;
       const role: EnemyRole = rng.pick(["rifleman", "rifleman", "cqb", "heavy"]);
-      addSoldier(ctx, faction, guardSpot, role, { hold: rng.chance(0.6), label: "guard" });
+      addEnemy(ctx, faction, guardSpot, role, { hold: rng.chance(0.6), label: "guard" });
       summary.guards++;
     }
   }
@@ -89,7 +89,7 @@ export function buildHostages(
       summary.reinforcements += addObjectiveWave(ctx, faction, hostage, spot, {
         mode: reinforcements,
         allObjectives: all,
-        message: "[color=red]Hostage secured. Enemy reinforcements inbound![/color]",
+        message: faction.messages.hostage,
         triggerPrefix: "trigger_hostage",
       });
     }

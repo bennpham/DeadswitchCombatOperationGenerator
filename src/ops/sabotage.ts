@@ -9,7 +9,7 @@ import { BOMB_TARGET } from "../catalog/presets";
 import type { MapObject } from "../core/types";
 import type { Spot } from "../map/placement";
 import { type BuildContext, type Difficulty, addAt, depthWeight } from "./context";
-import { type EnemyRole, addSoldier, spawnSafeRadius } from "./enemies";
+import { type EnemyRole, addEnemy, spawnSafeRadius } from "./enemies";
 import { type ReinforcementMode, addObjectiveWave } from "./reinforcements";
 
 export function defaultBombCount(d: Difficulty): number {
@@ -76,7 +76,7 @@ export function buildSabotage(
       });
       if (!guardSpot) continue;
       const role: EnemyRole = rng.pick(["rifleman", "rifleman", "cqb", "heavy", "rocketeer"]);
-      addSoldier(ctx, faction, guardSpot, role, { hold: rng.chance(0.6), label: "guard" });
+      addEnemy(ctx, faction, guardSpot, role, { hold: rng.chance(0.6), label: "guard" });
       summary.guards++;
     }
   }
@@ -87,7 +87,7 @@ export function buildSabotage(
       summary.reinforcements += addObjectiveWave(ctx, faction, target, spot, {
         mode: reinforcements,
         allObjectives: all,
-        message: "[color=red]Bomb planted. Enemy reinforcements inbound, defend it![/color]",
+        message: faction.messages.bomb,
         triggerPrefix: "trigger_bomb",
         maxDistance: WAVE_MAX_DISTANCE,
       });

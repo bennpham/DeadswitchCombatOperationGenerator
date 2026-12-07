@@ -1,5 +1,5 @@
 // Objective reinforcements: when the player uses an objective (picks up a hostage, plants a
-// bomb), a wave of faction soldiers spawns out of sight and comes looking. Each objective gets
+// bomb), a wave of faction units spawns out of sight and comes looking. Each objective gets
 // its own one-shot trigger.
 //
 // "grab" links the trigger through the objective's interactTriggerId, which fires when it's
@@ -18,7 +18,7 @@ import type { Spot } from "../map/placement";
 export const REINFORCEMENT_MODES = ["grab", "zone", "off"] as const;
 export type ReinforcementMode = (typeof REINFORCEMENT_MODES)[number];
 
-/** Soldiers per wave. */
+/** Units per wave (times the faction's horde factor). */
 const WAVE: Record<Difficulty, [number, number]> = { 1: [2, 2], 2: [2, 3], 3: [3, 4], 4: [4, 5], 5: [5, 6] };
 /**
  * How far waves spawn from the objectives, tried in order: out of sight of every objective,
@@ -84,7 +84,7 @@ export function addObjectiveWave(
   if (spots.length === 0) return 0;
 
   const triggerId = `${opts.triggerPrefix}_${objective.id}`;
-  const size = rng.int(...WAVE[ctx.difficulty]);
+  const size = Math.round(rng.int(...WAVE[ctx.difficulty]) * faction.horde);
   const actions = [Act.message(opts.message), ...waveActions(ctx, faction, spots, size, "reinforcements", 1500)];
   if (opts.mode === "grab" && opts.grabEvent === "damaged") {
     ctx.triggers.push(onDamagedTrigger(triggerId, objective.id, actions));

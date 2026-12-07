@@ -16,7 +16,7 @@ export function defaultAmbushCount(d: Difficulty): number {
   return ({ 1: 1, 2: 1, 3: 2, 4: 2, 5: 3 } as const)[d];
 }
 
-/** Soldiers per ambush. */
+/** Units per ambush (times the faction's horde factor). */
 const SQUAD: Record<Difficulty, [number, number]> = { 1: [2, 2], 2: [2, 3], 3: [3, 3], 4: [3, 4], 5: [4, 5] };
 /** Ambushers spawn this far from the zone: close enough to hit fast, far enough to be unseen. */
 const RINGS = [
@@ -76,11 +76,11 @@ export function buildAmbushes(ctx: BuildContext, faction: EnemyFaction, count: n
     const zone = addFloorZone(ctx, "", zoneSpot.x, zoneSpot.surfaceY);
     const triggerId = `trigger_ambush_${zone.id}`;
     zone.playerCollideTriggerId = triggerId;
-    const size = rng.int(...SQUAD[ctx.difficulty]);
+    const size = Math.round(rng.int(...SQUAD[ctx.difficulty]) * faction.horde);
     ctx.triggers.push(
       manualTrigger(
         triggerId,
-        [Act.message("[color=orange]Contact! Ambush![/color]"), ...waveActions(ctx, faction, spots, size, "ambush", 300)],
+        [Act.message(faction.messages.ambush), ...waveActions(ctx, faction, spots, size, "ambush", 300)],
         { once: true },
       ),
     );

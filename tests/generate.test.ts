@@ -1,8 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { hasMapSnapshot, loadMap, loadMapIndex } from "../cli/data";
-import { generateOperation, reachableShare } from "../src/generate";
+import { ZOMBIE_TYPES } from "../src/catalog/creatures";
+import { ENEMY_FACTIONS } from "../src/catalog/factions";
+import { FLOOR_OFFSET } from "../src/catalog/offsets";
+import { MISSIONS, generateOperation, reachableShare } from "../src/generate";
 import type { Difficulty } from "../src/ops/context";
 import { type Trigger, isSpawnAction } from "../src/ops/triggers";
+import { summaryLines } from "../src/describe";
 import { validateOperation } from "../src/validate";
 import { dropMap, testMap } from "./fixtures";
 
@@ -325,6 +329,17 @@ describe.skipIf(!hasMapSnapshot())("generateOperation on stock maps (needs `npm 
     }
   });
 
+  it.each(playable.flatMap((id) => [[id, "zombies"], [id, "chickens"]]))("%s: valid %s ops across seeds and missions", (id, faction) => {
+    const map = loadMap(id);
+    for (const [seed, difficulty] of [[1, 1], [2, 3], [3, 5]] as [number, Difficulty][]) {
+      for (const mission of MISSIONS) {
+        const r = generateOperation({ ...base, map, seed, difficulty, mission, faction });
+        expect(validateOperation(r.envelope, r.analysis, r.placements, r.spawnPoints), mission).toEqual([]);
+        expect(r.summary.enemies.soldiers).toBeGreaterThanOrEqual(4);
+      }
+    }
+  });
+
   it.each(playable)("%s: every hostage of a multi-hostage op calls in its own wave, away from that hostage", (id) => {
     const map = loadMap(id);
     for (const seed of [1, 2, 3]) {
@@ -341,5 +356,91 @@ describe.skipIf(!hasMapSnapshot())("generateOperation on stock maps (needs `npm 
         }
       }
     }
+  });
+});
+
+describe("zombie and chicken factions", () => {
+  const spawned = (r: ReturnType<typeof generateOperation>) =>
+    ((r.envelope.data.map.triggers ?? []) as Trigger[]).flatMap((t) => t.actions.filter(isSpawnAction).map((a) => a.gameEvent));
+  const enemiesOf = (r: ReturnType<typeof generateOperation>) => r.envelope.data.map.objects.filter((o) => o.team === 1);
+
+  it("every faction validates in every mission", () => {
+    for (const faction of ENEMY_FACTIONS) {
+      for (const mission of MISSIONS) {
+        for (const difficulty of [1, 3, 5] as Difficulty[]) {
+          const r = generateOperation({ ...base, map: testMap(), seed: difficulty, difficulty, mission, faction: faction.id, side: "left", ambushes: 1 });
+          expect(validateOperation(r.envelope, r.analysis, r.placements, r.spawnPoints), `${faction.id} ${mission} d${difficulty}`).toEqual([]);
+          expect(r.summary.faction).toBe(faction.id);
+        }
+      }
+    }
+  });
+
+  it("zombie ops hold only zombies, placed and spawned, and no turrets or drones", () => {
+    const types = new Set<string>(ZOMBIE_TYPES.map((t) => t.id));
+    for (let seed = 1; seed <= 10; seed++) {
+      for (const mission of MISSIONS) {
+        const r = generateOperation({ ...base, map: testMap(), seed, difficulty: 5, mission, faction: "zombies", side: "left", ambushes: 2 });
+        const units = [...enemiesOf(r).filter((o) => o.type !== "crate"), ...spawned(r)];
+        expect(units.length).toBeGreaterThan(0);
+        for (const u of units) {
+          expect(u.type).toBe("character");
+          expect(types.has(String(u.zombieType))).toBe(true);
+          expect(u.inventory).toEqual([{ id: "zombie" }]);
+          expect(u).toMatchObject({ team: 1, bBot: true });
+        }
+        expect(r.summary.enemies.turrets + r.summary.enemies.drones).toBe(0);
+        if (mission === "assassination") {
+          const vip = r.envelope.data.map.objects.find((o) => o.bVIP === true)!;
+          expect(vip).toMatchObject({ name: "Patient Zero", zombieType: "zombie_sprinter" });
+        }
+      }
+    }
+  });
+
+  it("chicken ops hold only chickens, at the animal offset, placed and spawned", () => {
+    for (let seed = 1; seed <= 10; seed++) {
+      for (const mission of MISSIONS) {
+        const r = generateOperation({ ...base, map: testMap(), seed, difficulty: 4, mission, faction: "chickens", side: "left", ambushes: 2 });
+        const units = [...enemiesOf(r).filter((o) => o.type !== "crate"), ...spawned(r)];
+        expect(units.length).toBeGreaterThan(0);
+        for (const u of units) expect(u).toMatchObject({ type: "animal", animalType: "chicken", team: 1, bBot: true });
+        const placedIds = new Set(enemiesOf(r).filter((o) => o.type === "animal").map((o) => o.id));
+        for (const p of r.placements.filter((x) => placedIds.has(x.id))) expect(p.offset).toBe(FLOOR_OFFSET.animal);
+        for (const sp of r.spawnPoints) expect(sp.offset).toBe(FLOOR_OFFSET.animal);
+        if (mission === "assassination") {
+          expect(r.envelope.data.map.objects.find((o) => o.bVIP === true)).toMatchObject({ type: "animal", name: "The Rooster King" });
+        }
+      }
+    }
+  });
+
+  it("hordes are bigger than a human squad on the same seed", () => {
+    const militia = generateOperation({ ...base, map: testMap(), seed: 7, difficulty: 3, faction: "militia", side: "left" });
+    const zombies = generateOperation({ ...base, map: testMap(), seed: 7, difficulty: 3, faction: "zombies", side: "left" });
+    expect(zombies.summary.enemies.soldiers).toBeGreaterThan(militia.summary.enemies.soldiers);
+  });
+
+  it("faction random never picks zombies or chickens", () => {
+    for (let seed = 1; seed <= 100; seed++) {
+      const r = generateOperation({ ...base, map: testMap(), seed, difficulty: 1, faction: "random", side: "left" });
+      expect(["militia", "spetsnaz", "opfor"]).toContain(r.summary.faction);
+    }
+  });
+
+  it("the validator rejects unknown zombie and animal types", () => {
+    const r = generateOperation({ ...base, map: testMap(), seed: 1, difficulty: 3, faction: "zombies", side: "left" });
+    const z = r.envelope.data.map.objects.find((o) => o.zombieType)!;
+    z.zombieType = "zombie_banana";
+    expect(validateOperation(r.envelope, r.analysis, r.placements, r.spawnPoints).join("\n")).toMatch(/unknown zombieType "zombie_banana"/);
+    const c = generateOperation({ ...base, map: testMap(), seed: 1, difficulty: 3, faction: "chickens", side: "left" });
+    c.envelope.data.map.objects.find((o) => o.type === "animal")!.animalType = "cow";
+    expect(validateOperation(c.envelope, c.analysis, c.placements, c.spawnPoints).join("\n")).toMatch(/unknown animalType "cow"/);
+  });
+
+  it("the briefing names the creatures", () => {
+    const r = generateOperation({ ...base, map: testMap(), seed: 3, difficulty: 3, mission: "hostage", faction: "zombies", side: "left" });
+    expect(r.envelope.data.description).toContain("held by the zombie horde");
+    expect(summaryLines(r.summary).join("\n")).toMatch(/Enemies: {2}\d+ zombies/);
   });
 });

@@ -1,16 +1,54 @@
 // Enemy factions and friendly squads. Avatars are copied from what the in-game editor
 // wrote in the user's Battleship_test.json export, so every part id is known to work.
+// Zombies and chickens are factions too: their units come from catalog/creatures.ts.
 
 import type { Category } from "./weapons";
 
 export type Avatar = Record<string, string | number>;
 
+/** What a faction's units are: armed soldiers, zombies (characters with a zombieType) or chickens (animals). */
+export type FactionKind = "soldiers" | "zombies" | "chickens";
+
+/** On-screen messages when a triggered wave arrives (BBCode). */
+export interface WaveMessages {
+  hostage: string;
+  bomb: string;
+  vip: string;
+  ambush: string;
+}
+
 export interface EnemyFaction {
   id: string;
   label: string;
+  kind: FactionKind;
+  /** Whether faction "random" may pick it (the humans only). */
+  inRandom: boolean;
+  /** Plural name of a unit, for the briefing ("soldiers", "zombies"). */
+  units: string;
+  /** Who you're up against, for the objective text ("Militia forces", "the zombie horde"). */
+  forces: string;
+  /** Multiplies how many regular units are placed and how big triggered waves are. */
+  horde: number;
+  /** Briefing names of its heavy unit and its boss ("juggernaut", "alpha juggernaut"). */
+  heavy: string;
+  boss: string;
+  messages: WaveMessages;
+  /** Soldiers only (creatures bring their own look). */
   avatar: Avatar;
-  /** Weapon pools per category, used by enemy roles. Ids must be in the catalog. */
+  /** Weapon pools per category, used by enemy roles. Ids must be in the catalog. Soldiers only. */
   weapons: Partial<Record<Category, readonly string[]>>;
+}
+
+const SOLDIER_MESSAGES: WaveMessages = {
+  hostage: "[color=red]Hostage secured. Enemy reinforcements inbound![/color]",
+  bomb: "[color=red]Bomb planted. Enemy reinforcements inbound, defend it![/color]",
+  vip: "[color=red]The VIP is calling for backup![/color]",
+  ambush: "[color=orange]Contact! Ambush![/color]",
+};
+
+/** The fields every human faction shares. */
+function soldiers(id: string, label: string) {
+  return { id, label, kind: "soldiers", inRandom: true, units: "soldiers", forces: `${label} forces`, horde: 1, heavy: "juggernaut", boss: "alpha juggernaut", messages: SOLDIER_MESSAGES } as const;
 }
 
 const ENEMY_BASE: Avatar = {
@@ -30,8 +68,7 @@ export const ENEMY_FACEWEAR = ["facewear0002", "facewear0003", "facewear0006"] a
 
 export const ENEMY_FACTIONS: readonly EnemyFaction[] = [
   {
-    id: "militia",
-    label: "Militia",
+    ...soldiers("militia", "Militia"),
     avatar: { ...ENEMY_BASE, torso: "torso0017", legs: "legs_militia" },
     weapons: {
       rifle: ["ak47"],
@@ -44,8 +81,7 @@ export const ENEMY_FACTIONS: readonly EnemyFaction[] = [
     },
   },
   {
-    id: "spetsnaz",
-    label: "Spetsnaz",
+    ...soldiers("spetsnaz", "Spetsnaz"),
     avatar: { ...ENEMY_BASE, torso: "torso0001", vest: "vest9999", legs: "legs_spetsnaz" },
     weapons: {
       rifle: ["an94", "ash12", "ak47"],
@@ -58,8 +94,7 @@ export const ENEMY_FACTIONS: readonly EnemyFaction[] = [
     },
   },
   {
-    id: "opfor",
-    label: "OPFOR",
+    ...soldiers("opfor", "OPFOR"),
     avatar: { ...ENEMY_BASE, torso: "torso0016", vest: "vest9999", legs: "legs_opfor" },
     weapons: {
       rifle: ["ak47", "famas", "g36c"],
@@ -70,6 +105,45 @@ export const ENEMY_FACTIONS: readonly EnemyFaction[] = [
       pistol: ["m9", "m1911"],
       launcher: ["smaw", "rpg"],
     },
+  },
+  // After the humans, so "random" (humans only) picks exactly as before.
+  {
+    id: "zombies",
+    label: "Zombies",
+    kind: "zombies",
+    inRandom: false,
+    units: "zombies",
+    forces: "the zombie horde",
+    horde: 1.5,
+    heavy: "zombie juggernaut",
+    boss: "Abomination",
+    messages: {
+      hostage: "[color=red]Hostage secured. The horde heard that, here they come![/color]",
+      bomb: "[color=red]Bomb planted. The noise is drawing the horde, defend it![/color]",
+      vip: "[color=red]Patient Zero is screaming for the horde![/color]",
+      ambush: "[color=orange]Contact! They're coming out of the walls![/color]",
+    },
+    avatar: {},
+    weapons: {},
+  },
+  {
+    id: "chickens",
+    label: "Chickens",
+    kind: "chickens",
+    inRandom: false,
+    units: "chickens",
+    forces: "the chicken flock",
+    horde: 1.5,
+    heavy: "rooster",
+    boss: "Big Rooster",
+    messages: {
+      hostage: "[color=red]Hostage secured. The flock is coming![/color]",
+      bomb: "[color=red]Bomb planted. Angry clucking incoming, defend it![/color]",
+      vip: "[color=red]The Rooster King calls his flock![/color]",
+      ambush: "[color=orange]Contact! Chickens![/color]",
+    },
+    avatar: {},
+    weapons: {},
   },
 ];
 

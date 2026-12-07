@@ -3,12 +3,14 @@
 // Killing the VIP ends the mission with a win; no triggers needed (user playtest,
 // thunder_tempest_assasin.json). The first time the VIP is shot he calls in reinforcements
 // (the user's idea after Test G); "zone" calls them when a player reaches his post instead.
+// Zombies and chickens get a monster VIP instead (Patient Zero, the Rooster King).
 
 import { FLOOR_OFFSET } from "../catalog/offsets";
+import { roosterKing, zombieVip } from "../catalog/creatures";
 import type { EnemyFaction } from "../catalog/factions";
 import { VIP } from "../catalog/presets";
 import { type BuildContext, type Difficulty, addAt, depthWeight } from "./context";
-import { type EnemyRole, addSoldier, spawnSafeRadius } from "./enemies";
+import { type EnemyRole, addEnemy, spawnSafeRadius, unitOffset } from "./enemies";
 import { type ReinforcementMode, addObjectiveWave } from "./reinforcements";
 
 const BODYGUARDS: Record<Difficulty, number> = { 1: 3, 2: 3, 3: 4, 4: 5, 5: 5 };
@@ -44,9 +46,7 @@ export function buildAssassination(
     if (spot) break;
   }
   if (!spot) return null;
-  const sidearm = rng.pick(VIP_SIDEARMS);
-  const inventory = VIP.inventory.map((w) => (w.id === "p320" && sidearm !== "p320" ? { id: sidearm, attachments: {} } : w));
-  const vip = addAt(ctx, spot, "character", FLOOR_OFFSET, { ...VIP, inventory, melee: rng.pick(VIP_MELEE) }, "boss", "VIP");
+  const vip = addAt(ctx, spot, unitOffset(faction), FLOOR_OFFSET, vipFields(ctx, faction), "boss", "VIP");
 
   const summary: AssassinationSummary = { bodyguards: 0, reinforcements: 0 };
   for (let i = 0; i < BODYGUARDS[ctx.difficulty]; i++) {
@@ -58,7 +58,7 @@ export function buildAssassination(
     });
     if (!guardSpot) continue;
     const role: EnemyRole = rng.pick(["rifleman", "cqb", "cqb", "heavy"]);
-    addSoldier(ctx, faction, guardSpot, role, { hold: rng.chance(0.5), label: "bodyguard" });
+    addEnemy(ctx, faction, guardSpot, role, { hold: rng.chance(0.5), label: "bodyguard" });
     summary.bodyguards++;
   }
 
@@ -67,9 +67,25 @@ export function buildAssassination(
       mode: reinforcements,
       grabEvent: "damaged",
       allObjectives: [],
-      message: "[color=red]The VIP is calling for backup![/color]",
+      message: faction.messages.vip,
       triggerPrefix: "trigger_vip",
     });
   }
   return summary;
+}
+
+/** The faction's VIP: the editor preset with a random sidearm and melee, or a monster. */
+function vipFields(ctx: BuildContext, faction: EnemyFaction): Record<string, unknown> {
+  const { rng } = ctx;
+  switch (faction.kind) {
+    case "soldiers": {
+      const sidearm = rng.pick(VIP_SIDEARMS);
+      const inventory = VIP.inventory.map((w) => (w.id === "p320" && sidearm !== "p320" ? { id: sidearm, attachments: {} } : w));
+      return { ...VIP, inventory, melee: rng.pick(VIP_MELEE) };
+    }
+    case "zombies":
+      return { ...zombieVip(ctx.difficulty), botSkill: 5, bCanInvestigate: true };
+    case "chickens":
+      return { ...roosterKing(ctx.difficulty), botSkill: 5 };
+  }
 }

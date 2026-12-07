@@ -52,7 +52,7 @@ npm run gen -- --help
 | `--map` | `random`, or a map id such as `map_warehouse`, `map_battleship`, `map_siege` | `random` |
 | `--enemy-health`, `--ally-health` | hit-point multiplier, any number above 0 (e.g. `0.01`, `0.5` = half, `2` = double, `10`) | 1 |
 | `--difficulty` | 1–5 (enemy count, skill, juggernauts, boss, turrets, drones, ammo) | 3 |
-| `--faction` | `militia`, `spetsnaz`, `opfor`, `random` | `random` |
+| `--faction` | `militia`, `spetsnaz`, `opfor`, `zombies`, `chickens`, `random` (picks one of the three human factions). Zombies and chickens come in hordes (1.5× as many), with no turrets or drones. Zombies: sprinters, spitters, fat and armored zombies, exploders, zombie juggernauts and a boss. Chickens: flamethrower roosters as the heavies. In assassination the VIP is Patient Zero or the Rooster King | `random` |
 | `--role` | `assault`, `cqb`, `marksman`, `support`, `demolitions`, `scavenger`, `random` | `random` |
 | `--allies` | 0–6 friendly AI squadmates | 2 |
 | `--side` | `left`, `right`, `random` (which end you start at) | `random` |

@@ -2,6 +2,7 @@
 // Returns a list of problems; empty means valid.
 
 import type { Envelope, MapObject } from "./core/types";
+import { isAnimalType, isZombieType } from "./catalog/creatures";
 import { isGroundSafe, isKnownItem } from "./catalog/weapons";
 import { type MapAnalysis, yAt } from "./map/analyze";
 import type { Placement, SpawnPoint } from "./ops/context";
@@ -89,6 +90,7 @@ export function validateOperation(
       continue;
     }
     for (const id of itemIds(o)) if (!isKnownItem(id)) err(`${o.type} ${o.id}: unknown item "${id}"`);
+    for (const problem of creatureProblems(o)) err(`${o.type} ${o.id}: ${problem}`);
     if (o.type === "weapon" && typeof o.weaponId === "string" && !isGroundSafe(o.weaponId)) {
       err(`weapon ${o.id}: "${o.weaponId}" isn't proven safe on the ground`);
     }
@@ -138,7 +140,8 @@ export function validateOperation(
       if (!SPAWN_TRIGGER_MODES.includes(data.gameModeID)) err(`trigger ${t.id} spawns objects, which ${data.gameModeID} isn't known to support`);
       const o = a.gameEvent as unknown as MapObject;
       for (const id of itemIds(o)) if (!isKnownItem(id)) err(`trigger ${t.id} spawns unknown item "${id}"`);
-      if (o.type === "character" && o.bBot === true && o.team !== 1) err(`trigger ${t.id} spawns a bot that isn't team 1`);
+      for (const problem of creatureProblems(o)) err(`trigger ${t.id} spawns ${o.type}: ${problem}`);
+      if ((o.type === "character" || o.type === "animal") && o.bBot === true && o.team !== 1) err(`trigger ${t.id} spawns a bot that isn't team 1`);
       const pos = o.position;
       if (!pos || !spawnPoints.some((sp) => sp.x === pos.x && sp.y === pos.y)) {
         err(`trigger ${t.id} spawns at (${pos?.x}, ${pos?.y}), which is not a checked spawn point`);
@@ -174,6 +177,14 @@ export function validateOperation(
     }
   }
   return errors;
+}
+
+/** Zombies and animals must use a type the game has (catalog/creatures.ts). */
+function creatureProblems(o: MapObject): string[] {
+  const problems: string[] = [];
+  if (o.zombieType !== undefined && !isZombieType(o.zombieType)) problems.push(`unknown zombieType "${String(o.zombieType)}"`);
+  if (o.type === "animal" && !isAnimalType(o.animalType)) problems.push(`unknown animalType "${String(o.animalType)}"`);
+  return problems;
 }
 
 /** Weapon/item ids an object references. */

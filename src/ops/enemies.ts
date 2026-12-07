@@ -1,7 +1,20 @@
 // Enemy forces: a faction squad spread across the reachable map, plus specials
 // (juggernauts, an alpha boss, a sentry turret, drones) that scale with difficulty.
+// Zombie and chicken factions fill the same slots with creatures (catalog/creatures.ts):
+// the roles pick the zombie type, juggernauts become zombie juggernauts or roosters, and
+// there are no turrets or drones.
 
-import { FLOOR_OFFSET } from "../catalog/offsets";
+import {
+  ZOMBIE_BOSS_TYPES,
+  ZOMBIE_ROLE_TYPES,
+  bigRooster,
+  chicken,
+  rooster,
+  zombie,
+  zombieBoss,
+  zombieJuggernaut,
+} from "../catalog/creatures";
+import { FLOOR_OFFSET, type OffsetKind } from "../catalog/offsets";
 import { ENEMY_FACEWEAR, type EnemyFaction } from "../catalog/factions";
 import { ALPHA_JUGGERNAUT, DRONE_RCXD, DRONE_UGV, JUGGERNAUT, SENTRY_TURRET } from "../catalog/presets";
 import type { MapObject } from "../core/types";
@@ -35,8 +48,60 @@ export function spawnSafeRadius(ctx: BuildContext): number {
   return Math.max(900, Math.min(1800, ctx.playableLength * 0.08));
 }
 
+type Fields = Record<string, unknown> & { type: string };
+
+/** Which FLOOR_OFFSET a faction's units stand at (chickens are animals, the rest characters). */
+export function unitOffset(faction: EnemyFaction): OffsetKind {
+  return faction.kind === "chickens" ? "animal" : "character";
+}
+
+/** One regular unit of the faction in a role, without id/position/behaviour. */
+export function enemyFields(ctx: BuildContext, faction: EnemyFaction, role: EnemyRole): Fields {
+  const { rng, difficulty } = ctx;
+  switch (faction.kind) {
+    case "soldiers":
+      return soldierFields(ctx, faction, role);
+    case "zombies":
+      return { ...zombie(rng.pick(ZOMBIE_ROLE_TYPES[role])), botSkill: rng.int(...SKILL[difficulty]), bCanInvestigate: true };
+    case "chickens":
+      return { ...(role === "heavy" ? rooster(difficulty) : chicken()), botSkill: rng.int(...SKILL[difficulty]) };
+  }
+}
+
+/** The faction's heavy unit: a juggernaut, a zombie juggernaut or a rooster. */
+export function enemyHeavy(ctx: BuildContext, faction: EnemyFaction): Fields {
+  switch (faction.kind) {
+    case "soldiers":
+      return structuredClone(JUGGERNAUT) as unknown as Fields;
+    case "zombies":
+      return { ...zombieJuggernaut(), botSkill: 4, bCanInvestigate: true };
+    case "chickens":
+      return { ...rooster(ctx.difficulty), botSkill: 4 };
+  }
+}
+
+/** The faction's boss: the alpha juggernaut, the Abomination or the Big Rooster. */
+function enemyBoss(ctx: BuildContext, faction: EnemyFaction): Fields {
+  switch (faction.kind) {
+    case "soldiers":
+      return structuredClone(ALPHA_JUGGERNAUT) as unknown as Fields;
+    case "zombies":
+      return { ...zombieBoss(ctx.rng.pick(ZOMBIE_BOSS_TYPES)), botSkill: 5, bCanInvestigate: true };
+    case "chickens":
+      return { ...bigRooster(ctx.difficulty), botSkill: 5 };
+  }
+}
+
+/** Preview label for a placed unit. */
+function unitLabel(fields: Fields, fallback: string): string {
+  if (typeof fields.name === "string") return fields.name;
+  if (typeof fields.zombieType === "string") return fields.zombieType;
+  if (typeof fields.animalType === "string") return fields.animalType;
+  return fallback;
+}
+
 /** A faction soldier's fields, without id/position/behaviour. */
-export function soldierFields(ctx: BuildContext, faction: EnemyFaction, role: EnemyRole): Record<string, unknown> & { type: string } {
+function soldierFields(ctx: BuildContext, faction: EnemyFaction, role: EnemyRole): Fields {
   const { rng, difficulty } = ctx;
   const fields: Record<string, unknown> & { type: string } = {
     type: "character",
@@ -50,8 +115,8 @@ export function soldierFields(ctx: BuildContext, faction: EnemyFaction, role: En
   return fields;
 }
 
-/** Place one faction soldier on a spot. */
-export function addSoldier(
+/** Place one regular unit of the faction on a spot. */
+export function addEnemy(
   ctx: BuildContext,
   faction: EnemyFaction,
   spot: Spot,
@@ -59,12 +124,14 @@ export function addSoldier(
   opts: { hold?: boolean; label?: string } = {},
 ): MapObject {
   const { rng } = ctx;
-  const fields = soldierFields(ctx, faction, role);
+  const fields = enemyFields(ctx, faction, role);
+  const offset = unitOffset(faction);
   if (opts.hold ?? (role === "marksman" || rng.chance(0.2))) fields.bHoldPosition = true;
   else if (spot.floor.x2 - spot.floor.x1 >= 500 && rng.chance(0.25)) {
-    fields.patrol = patrolRoute(ctx, spot);
+    fields.patrol = patrolRoute(ctx, spot, FLOOR_OFFSET[offset]);
   }
-  return addAt(ctx, spot, "character", FLOOR_OFFSET, fields, "enemy", opts.label ?? role);
+  const label = opts.label ?? (faction.kind === "soldiers" ? role : unitLabel(fields, role));
+  return addAt(ctx, spot, offset, FLOOR_OFFSET, fields, "enemy", label);
 }
 
 /**
@@ -87,7 +154,7 @@ export function buildEnemies(ctx: BuildContext, faction: EnemyFaction, reserved 
     ["marksman", 13],
     ["rocketeer", difficulty >= 2 ? 10 : 0],
   ];
-  const total = Math.max(0, enemyCount(ctx.playableLength, difficulty) - reserved);
+  const total = Math.max(0, Math.round(enemyCount(ctx.playableLength, difficulty) * faction.horde) - reserved);
   for (let i = 0; i < total; i++) {
     const role = rng.weighted(roles);
     const spot =
@@ -95,7 +162,7 @@ export function buildEnemies(ctx: BuildContext, faction: EnemyFaction, reserved 
         ? place({ weight: (f) => depth(f) * (f.indoor ? 0.3 : 1) * heightBonus(f, ctx.spawn.y) })
         : place();
     if (!spot) continue;
-    addSoldier(ctx, faction, spot, role);
+    addEnemy(ctx, faction, spot, role);
     summary.soldiers++;
   }
 
@@ -104,7 +171,8 @@ export function buildEnemies(ctx: BuildContext, faction: EnemyFaction, reserved 
   for (let i = 0; i < juggernauts; i++) {
     const spot = place({ flatOnly: true, minFloorLength: 200 });
     if (!spot) continue;
-    addAt(ctx, spot, "character", FLOOR_OFFSET, JUGGERNAUT, "boss", "juggernaut");
+    const heavy = enemyHeavy(ctx, faction);
+    addAt(ctx, spot, unitOffset(faction), FLOOR_OFFSET, heavy, "boss", faction.kind === "soldiers" ? "juggernaut" : unitLabel(heavy, faction.heavy));
     summary.juggernauts++;
   }
 
@@ -112,10 +180,14 @@ export function buildEnemies(ctx: BuildContext, faction: EnemyFaction, reserved 
     // The boss waits deep in the map, as far from the spawn as possible.
     const spot = place({ flatOnly: true, minFloorLength: 240, weight: (f) => depth(f) ** 3 });
     if (spot) {
-      addAt(ctx, spot, "character", FLOOR_OFFSET, ALPHA_JUGGERNAUT, "boss", "ALPHA");
+      const boss = enemyBoss(ctx, faction);
+      addAt(ctx, spot, unitOffset(faction), FLOOR_OFFSET, boss, "boss", faction.kind === "soldiers" ? "ALPHA" : unitLabel(boss, faction.boss));
       summary.bosses++;
     }
   }
+
+  // Turrets and drones are military hardware: soldiers only.
+  if (faction.kind !== "soldiers") return summary;
 
   const turrets = ({ 1: 0, 2: 0, 3: rng.chance(0.3) ? 1 : 0, 4: rng.chance(0.6) ? 1 : 0, 5: rng.int(1, 2) } as const)[difficulty];
   for (let i = 0; i < turrets; i++) {
@@ -160,12 +232,12 @@ function soldierInventory(ctx: BuildContext, faction: EnemyFaction, role: EnemyR
 }
 
 /** Two points along the same floor for a back-and-forth patrol. */
-function patrolRoute(ctx: BuildContext, spot: Spot) {
+function patrolRoute(ctx: BuildContext, spot: Spot, offset: number) {
   const { floor, x } = spot;
   const reach = ctx.rng.float(200, 600);
   const a = Math.max(floor.x1 + 30, x - reach);
   const b = Math.min(floor.x2 - 30, x + reach);
-  const y = (px: number) => round(floor.y1 + (floor.x2 === floor.x1 ? 0 : ((px - floor.x1) / (floor.x2 - floor.x1)) * (floor.y2 - floor.y1)) - FLOOR_OFFSET.character);
+  const y = (px: number) => round(floor.y1 + (floor.x2 === floor.x1 ? 0 : ((px - floor.x1) / (floor.x2 - floor.x1)) * (floor.y2 - floor.y1)) - offset);
   return [
     { x: round(a), y: y(a) },
     { x: round(b), y: y(b) },
