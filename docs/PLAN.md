@@ -6,7 +6,7 @@ Generate random co-op Operations for Deadswitch Combat, in the spirit of the Doo
 
 The output is a `.json` file in the modern editor format (see [FORMAT.md](FORMAT.md) §1.1). The user loads it with the in-game editor's Load File. **We never write into the game folder.**
 
-## Stack decision: TypeScript, with a Node CLI and a single-file HTML UI
+## Stack decision: TypeScript, with a Node CLI and a local web UI
 
 The JSON itself is simple. Three parts justify a typed codebase with a visual preview:
 1. **Placement.** Spawns, enemies and pickups must sit on real floors. That means extracting walkable segments from hundreds of collision rectangles, and you debug it by looking at it.
@@ -17,7 +17,7 @@ The pattern follows `Arma3OpGenerators`:
 - a pure generator core
 - a build script that snapshots game data into generated catalog files
 - a smoke test
-- a single HTML page for the UI
+- a single HTML page for the UI (here served by a tiny local server, because the maps can't ship in the page: see M3)
 
 It borrows seeded split RNG streams and validation invariants from `HammerwatchAERogueLikeDungeonGenerator`. Electron is skipped because there is no need to package a desktop app.
 
@@ -40,7 +40,8 @@ src/
   validate.ts  invariants (see Verification)
   generate.ts  generateOperation(params, seed) → envelope object  (pure, no I/O)
 cli/gen.ts     npx tsx cli/gen.ts --map map_warehouse --mission hostage --difficulty 3 --seed 123 --out out/
-web/index.html params form, Generate, canvas preview (shapes, floors, spawns, enemies, pickups), download
+cli/web.ts     npm run web: 127.0.0.1 server for web/ (esbuild-bundled) and the data/ map snapshot
+web/           index.html + main.ts: params form, Generate, SVG preview, briefing, download
 scripts/       scan-game.mjs (reads the game folder → catalog/*.generated.ts), smoke.mjs
 tests/         vitest
 docs/          FORMAT.md, IDEAS.md, PLAN.md, OPEN_QUESTIONS.md
@@ -122,11 +123,13 @@ The original M2 sketch:
 - Difficulty expressions (`{game.difficulty}`) on health, count and quota.
 - Every stock map gets a suitability profile: size, indoor ratio, verticality.
 
-### M3: Web UI
-- Single-file `web/index.html` with a parameter form and a seed.
-- Canvas preview with toggles for layers: collision, floors, zones, actors, pickups and objective markers.
-- Download the `.json`.
-- "Re-roll part" buttons.
+### M3: Web UI ✅
+Done (2026-12-07): `npm run web`.
+- **Why a server and not one HTML file:** the generator needs the stock maps, and those are the developer's content, so they can't be committed or baked into a page in a public repo. `cli/web.ts` serves `web/index.html`, `web/main.ts` bundled by esbuild on each request, and `/api/maps` (index plus a `random` flag for the Random pool) and `/api/maps/<id>` from `data/maps/`. It binds to 127.0.0.1 only, accepts GET only, and serves only map ids that are in the index.
+- **Generation runs in the browser** with the same pure `src/` core. The options, defaults and checks live in `src/options.ts` (`parseOptions`, `cliCommand`, `mapForSeed`), and the briefing and preview markers live in `src/describe.ts`. Both are shared with `cli/gen.ts`, so a seed plus options gives the same op in both. The page prints the matching CLI command.
+- Preview: the CLI's SVG inline, with zoom (fit, 100%, 200%) and a legend. Downloads: the op `.json` and the preview `.svg`, through a Blob. Options are remembered in localStorage.
+- `web/tsconfig.json` type-checks the browser code with DOM types (part of `npm run typecheck`). Checked in headless Edge: the page generates, and the CLI command it shows reproduces the same op.
+- Not done (ideas): per-layer toggles in the preview, "re-roll part" buttons.
 
 ### M4: Stitched maps
 - Chunk catalog (art strip, edge heights, contents), assembled within the same map family.

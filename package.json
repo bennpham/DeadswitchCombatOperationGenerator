@@ -7,8 +7,9 @@
   "scripts": {
     "scan": "node scripts/scan-game.mjs",
     "gen": "tsx cli/gen.ts",
+    "web": "tsx cli/web.ts",
     "smoke": "tsx scripts/smoke.ts",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p web",
     "test": "vitest run"
   },
   "engines": {
@@ -17,6 +18,7 @@
   "devDependencies": {
     "@resvg/resvg-js": "^2.6.2",
     "@types/node": "^26.6.11",
+    "esbuild": "^0.28.2",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"

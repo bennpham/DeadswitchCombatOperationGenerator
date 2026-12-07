@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { DscMap } from "../src/core/types";
+import { reachableShare } from "../src/generate";
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const MAPS_DIR = path.join(ROOT, "data", "maps");
@@ -29,6 +30,19 @@ export function loadMap(id: string): DscMap {
   const file = path.join(MAPS_DIR, `${id}.json`);
   if (!fs.existsSync(file)) throw new Error(`Unknown map "${id}". Known: ${loadMapIndex().map((m) => m.id).join(", ")}`);
   return JSON.parse(fs.readFileSync(file, "utf8")) as DscMap;
+}
+
+/** `map: "random"` needs at least this share of the map reachable on foot (drops coast/island). */
+export const MIN_REACHABLE_SHARE = 0.5;
+
+let randomPool: string[] | null = null;
+/** Maps `map: "random"` picks from: listed in game and mostly walkable. Same list for CLI and web. */
+export function randomMapPool(): string[] {
+  randomPool ??= loadMapIndex()
+    .filter((m) => !m.hidden)
+    .map((m) => m.id)
+    .filter((id) => reachableShare(loadMap(id)) >= MIN_REACHABLE_SHARE);
+  return randomPool;
 }
 
 export function hasMapSnapshot(): boolean {

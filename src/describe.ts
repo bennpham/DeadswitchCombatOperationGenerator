@@ -1,0 +1,73 @@
+// Human-readable output for a generated op: the briefing lines, the preview markers and the file
+// name. Pure, shared by the CLI and the web UI.
+
+import type { GenerateResult, GenerateSummary } from "./generate";
+import type { Marker } from "./preview/svg";
+
+/** Base file name (no extension) for an op: Operation_Red_Hammer_8101. */
+export function operationFileName(s: Pick<GenerateSummary, "name" | "seed">): string {
+  return `${s.name.replace(/\s+/g, "_")}_${s.seed}`;
+}
+
+/** Title line for the preview image. */
+export function previewTitle(s: GenerateSummary): string {
+  return `${s.name} — ${s.mapId}, difficulty ${s.difficulty}, seed ${s.seed}`;
+}
+
+/** Everything placed at the start plus where trigger waves will appear. */
+export function previewMarkers(result: GenerateResult): Marker[] {
+  const byId = new Map(result.envelope.data.map.objects.map((o) => [o.id, o]));
+  const markers: Marker[] = result.placements.map((p) => {
+    const o = byId.get(p.id)!;
+    return { x: o.position.x, y: o.position.y, kind: p.kind, ...(p.label ? { label: p.label } : {}) };
+  });
+  for (const sp of result.spawnPoints) markers.push({ x: sp.x, y: sp.y, kind: "reinforcement", label: sp.label });
+  return markers;
+}
+
+/** The briefing: one entry per line, continuation lines indented. */
+export function summaryLines(s: GenerateSummary): string[] {
+  const e = s.enemies;
+  const mode = s.reinforcementMode;
+  const lines = [
+    `${s.name}  (${s.mission}, ${s.mapId}, difficulty ${s.difficulty}, seed ${s.seed}, start ${s.side}, ${s.timeLimit} min)`,
+  ];
+  if (s.hostages) {
+    lines.push(`  Rescue:   ${s.hostages.hostages} hostage(s), ${s.hostages.guards} guards. Carry them back to your start point.`);
+    if (s.hostages.reinforcements) {
+      lines.push(`            Grabbing a hostage calls in reinforcements (${s.hostages.reinforcements} soldiers in all, ${mode} trigger).`);
+    }
+  }
+  lines.push(
+    `  Enemies:  ${e.soldiers} ${s.faction} soldiers` +
+      (e.juggernauts ? `, ${e.juggernauts} juggernaut(s)` : "") +
+      (e.bosses ? `, ${e.bosses} alpha juggernaut` : "") +
+      (e.turrets ? `, ${e.turrets} sentry turret(s)` : "") +
+      (e.drones ? `, ${e.drones} drone(s)` : ""),
+  );
+  if (s.sabotage) {
+    lines.push(`  Sabotage: ${s.sabotage.bombs} bomb target(s), ${s.sabotage.guards} guards. Plant and defend each for ${s.sabotage.defendTime} s.`);
+    if (s.sabotage.reinforcements) {
+      lines.push(`            Planting calls in reinforcements (${s.sabotage.reinforcements} soldiers in all, ${mode} trigger).`);
+    }
+  }
+  if (s.assassination) {
+    lines.push(`  Target:   the VIP, ${s.assassination.bodyguards} bodyguards. Kill the VIP to win.`);
+    if (s.assassination.reinforcements) {
+      lines.push(`            Shooting the VIP calls in reinforcements (${s.assassination.reinforcements} soldiers, ${mode} trigger).`);
+    }
+  }
+  if (s.health.enemies !== 1 || s.health.allies !== 1) {
+    lines.push(`  Health:   enemies x${s.health.enemies}, allies x${s.health.allies}`);
+  }
+  if (s.ambushes.zones) lines.push(`  Ambushes: ${s.ambushes.zones} trigger zone(s), ${s.ambushes.soldiers} soldiers in all`);
+  if (s.environment.time !== "day" || s.environment.weather) {
+    lines.push(`  Setting:  ${s.environment.time}, ${s.environment.weather || "clear"} weather`);
+  }
+  lines.push(`  You:      ${s.role} — ${s.loadout}` + (s.allies ? `  (+${s.allies} allies)` : ""));
+  lines.push(
+    `  Pickups:  crates [${s.pickups.weaponCrates.join(", ")}], loose [${s.pickups.looseWeapons.join(", ")}], ` +
+      `${s.pickups.ammoPacks} ammo packs, ${s.pickups.ammoCrates} ammo crate(s)`,
+  );
+  return lines;
+}

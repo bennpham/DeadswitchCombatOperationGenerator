@@ -2,7 +2,7 @@
 
 A random co-op **Operation** generator for [Deadswitch Combat](https://store.steampowered.com/app/3408170/), in the spirit of Door Kickers' random ops. You pick a map, a difficulty, an enemy faction and your role. It writes an operation `.json` that you open with the in-game editor. Random and stitched maps are planned for later.
 
-**Status:** M2 in progress. It generates two mission types on the stock maps:
+**Status:** M3 (web UI) done. It generates four mission types on the stock maps, from the command line or a page in your browser:
 - "kill every enemy" (`op_elimination`)
 - hostage rescue (`op_hostage`)
 - VIP assassination (`op_assassination`)
@@ -21,7 +21,15 @@ npm run scan     # reads the game folder (read-only) and snapshots its maps into
 
 If the game isn't at `D:\Program Files (x86)\Steam\steamapps\common\Deadswitch Combat`, set `DSC_GAME_DIR` first. The snapshot in `data/` is gitignored, because the maps are the developer's content.
 
-## Generate an operation
+## Web UI
+
+```sh
+npm run web      # then open http://127.0.0.1:5173/  (PORT=... to change it)
+```
+
+A local page with every option below as a form. **Generate** shows the map preview and the briefing; **Download operation** saves the `.json` for the editor's Load File. **New operation** rolls a new seed. The page shows the matching `npm run gen` command, and the same seed and options make the same op in both. The server only listens on your own machine and serves the map snapshot from `data/`, so it needs `npm run scan` first.
+
+## Generate an operation from the command line
 
 ```sh
 npm run gen                                   # random map, difficulty 3

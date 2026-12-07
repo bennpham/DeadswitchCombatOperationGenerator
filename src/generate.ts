@@ -63,11 +63,11 @@ export interface GenerateParams {
   /** Hostage rescue / sabotage: enemy wave when a hostage is grabbed or a bomb planted (default "grab"). */
   reinforcements?: ReinforcementMode;
   /**
-   * Sensor zones that spawn a squad when a player walks in ("auto" scales with difficulty; 0 = none).
-   * Hostage missions only: ignored for elimination.
+   * Sensor zones that spawn a squad when a player walks in. "auto" = by difficulty for hostage and
+   * sabotage, none for elimination and assassination; a number forces that many (0 = none).
    */
   ambushes?: number | "auto";
-  /** Lighting: "day" (the map's own), "dusk", "night", "blackout", or "random". Default "day". */
+  /** Lighting: "day" (the map's own), "dusk", "blackout", or "random". Default "day". */
   time?: TimeOfDay | "random";
   /** Weather: "map" (keep the map's), "clear", "rain", "snow", "desert", "forest", or "random". Default "map". */
   weather?: Weather | "map" | "random";
@@ -112,6 +112,10 @@ export interface GenerateSummary {
   sabotage: SabotageSummary | null;
   environment: EnvironmentSummary;
   ambushes: AmbushSummary;
+  /** How objective waves are triggered. */
+  reinforcementMode: ReinforcementMode;
+  /** Hit-point multipliers (1 = normal). */
+  health: { enemies: number; allies: number };
   allies: number;
   pickups: PickupSummary;
   reachableFloors: number;
@@ -292,6 +296,8 @@ export function generateOperation(params: GenerateParams): GenerateResult {
       sabotage,
       environment,
       ambushes,
+      reinforcementMode,
+      health: { enemies: params.enemyHealth ?? 1, allies: params.allyHealth ?? 1 },
       allies,
       pickups,
       reachableFloors: analysis.reachable.size,

@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Deadswitch Combat Operation Generator</title>
+<style>
+  :root {
+    --bg: #101317; --panel: #181c22; --line: #2a3038; --text: #dde3ea; --dim: #8b96a3;
+    --accent: #e8a33d; --bad: #ff5c5c; --good: #2ee86b;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.4 system-ui, sans-serif; }
+  header { display: flex; align-items: baseline; gap: 12px; padding: 12px 18px; border-bottom: 1px solid var(--line); }
+  header h1 { margin: 0; font-size: 18px; letter-spacing: .02em; }
+  header .version { color: var(--dim); font-size: 12px; }
+  main { display: grid; grid-template-columns: 330px 1fr; min-height: calc(100vh - 50px); }
+  form { padding: 14px 16px 24px; border-right: 1px solid var(--line); background: var(--panel); overflow-y: auto; }
+  fieldset { border: none; margin: 0 0 14px; padding: 0; }
+  legend { color: var(--accent); font-size: 12px; text-transform: uppercase; letter-spacing: .08em; margin-bottom: 6px; padding: 0; }
+  .row { display: grid; grid-template-columns: 120px 1fr; align-items: center; gap: 8px; margin-bottom: 6px; }
+  .row label { color: var(--dim); }
+  .row.off { opacity: .4; }
+  .row.invalid input, .row.invalid select { border-color: var(--bad); }
+  input, select, button { font: inherit; color: var(--text); background: #0d1014; border: 1px solid var(--line); border-radius: 4px; padding: 5px 7px; width: 100%; }
+  input[type=checkbox] { width: auto; }
+  .seed { display: grid; grid-template-columns: 1fr auto; gap: 6px; }
+  .seed button { width: auto; padding: 5px 10px; }
+  .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+  button { cursor: pointer; }
+  button.reset { margin-top: 8px; background: none; color: var(--dim); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #15110a; font-weight: 600; }
+  button:disabled { opacity: .5; cursor: default; }
+  .hint { color: var(--dim); font-size: 12px; margin: 4px 0 0; }
+  section { padding: 14px 18px; min-width: 0; }
+  #status { min-height: 20px; margin-bottom: 8px; }
+  #status.error { color: var(--bad); white-space: pre-wrap; }
+  #status.ok { color: var(--good); }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+  .toolbar button, .toolbar select { width: auto; }
+  #preview { overflow: auto; border: 1px solid var(--line); border-radius: 4px; background: #14171c; max-height: 62vh; }
+  #preview svg { display: block; }
+  #preview.fit svg { width: 100%; height: auto; }
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 14px; color: var(--dim); font-size: 12px; margin: 8px 0 12px; }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; background: var(--c); border: 1px solid #000; }
+  .legend span.ring::before { background: none; border: 2px dashed var(--c); width: 8px; height: 8px; }
+  .legend span.box::before { border-radius: 0; background: color-mix(in srgb, var(--c) 20%, transparent); border: 1px dashed var(--c); }
+  .legend span.line::before { border-radius: 0; height: 3px; vertical-align: 3px; border: none; }
+  pre { background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 10px 12px; overflow-x: auto; margin: 0 0 10px; font: 12.5px/1.5 ui-monospace, Consolas, monospace; }
+  #cli { color: var(--dim); }
+  @media (max-width: 800px) { main { grid-template-columns: 1fr; } form { border-right: none; border-bottom: 1px solid var(--line); } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Deadswitch Combat Operation Generator</h1>
+  <span class="version" id="version"></span>
+</header>
+<main>
+  <form id="form" autocomplete="off">
+    <fieldset>
+      <legend>Mission</legend>
+      <div class="row"><label for="mission">Mission</label><select id="mission" name="mission"></select></div>
+      <div class="row"><label for="map">Map</label><select id="map" name="map"></select></div>
+      <div class="row"><label for="difficulty">Difficulty</label><select id="difficulty" name="difficulty"></select></div>
+      <div class="row" data-for="hostage"><label for="hostages">Hostages</label><input id="hostages" name="hostages" inputmode="numeric" placeholder="auto (by difficulty)"></div>
+      <div class="row" data-for="sabotage"><label for="bombs">Bombs</label><input id="bombs" name="bombs" inputmode="numeric" placeholder="auto (by difficulty)"></div>
+      <div class="row" data-for="sabotage"><label for="defend-time">Defend time (s)</label><input id="defend-time" name="defend-time" placeholder="auto"></div>
+      <div class="row" data-for="hostage sabotage assassination"><label for="reinforcements" title="When an enemy wave arrives: on grabbing a hostage, planting a bomb or hitting the VIP; or when you walk into a zone at the objective">Reinforcements</label><select id="reinforcements" name="reinforcements"></select></div>
+      <div class="row"><label for="ambushes" title="Hidden zones that spawn a squad when you walk in. Auto: by difficulty for hostage rescue and sabotage, none otherwise">Ambushes</label><select id="ambushes" name="ambushes"></select></div>
+      <div class="row"><label for="time-limit">Time limit (min)</label><input id="time-limit" name="time-limit" placeholder="auto"></div>
+    </fieldset>
+    <fieldset>
+      <legend>Forces</legend>
+      <div class="row"><label for="faction">Enemy faction</label><select id="faction" name="faction"></select></div>
+      <div class="row"><label for="enemy-health">Enemy health ×</label><input id="enemy-health" name="enemy-health" inputmode="decimal"></div>
+      <div class="row"><label for="role">Your role</label><select id="role" name="role"></select></div>
+      <div class="row"><label for="allies">Allies</label><input id="allies" name="allies" type="number" min="0" max="6" step="1"></div>
+      <div class="row"><label for="ally-health">Ally health ×</label><input id="ally-health" name="ally-health" inputmode="decimal"></div>
+      <div class="row"><label for="side">Start side</label><select id="side" name="side"></select></div>
+      <div class="row"><label for="respawns">Respawns</label><input id="respawns" name="respawns" type="checkbox"></div>
+    </fieldset>
+    <fieldset>
+      <legend>Conditions</legend>
+      <div class="row"><label for="time">Time of day</label><select id="time" name="time"></select></div>
+      <div class="row"><label for="weather">Weather</label><select id="weather" name="weather"></select></div>
+    </fieldset>
+    <fieldset>
+      <legend>Seed</legend>
+      <div class="seed">
+        <input id="seed" name="seed" inputmode="numeric" aria-label="Seed">
+        <button type="button" id="reroll" title="New random seed">🎲</button>
+      </div>
+      <p class="hint">The same seed and options make the same operation.</p>
+    </fieldset>
+    <div class="actions">
+      <button type="submit" class="primary" id="generate">Generate</button>
+      <button type="button" id="new">New operation</button>
+    </div>
+    <button type="button" id="reset" class="reset">Reset options</button>
+  </form>
+  <section>
+    <div id="status"></div>
+    <div class="toolbar">
+      <button type="button" id="download" class="primary" disabled>Download operation (.json)</button>
+      <button type="button" id="download-svg" disabled>Download preview (.svg)</button>
+      <button type="button" id="copy-cli" disabled>Copy CLI command</button>
+      <label>Zoom <select id="zoom"><option value="fit">Fit</option><option value="1" selected>100%</option><option value="2">200%</option></select></label>
+    </div>
+    <div id="preview"></div>
+    <div class="legend">
+      <span style="--c:#2ee86b" class="line">reachable floor</span>
+      <span style="--c:#e8402e" class="line">unreachable floor</span>
+      <span style="--c:#4da6ff">ally</span>
+      <span style="--c:#ff4d4d">enemy</span>
+      <span style="--c:#ff00d4">boss / VIP</span>
+      <span style="--c:#ff9900">turret</span>
+      <span style="--c:#ffffff">hostage</span>
+      <span style="--c:#ff6a00">bomb target</span>
+      <span style="--c:#ffe14d">weapon</span>
+      <span style="--c:#ffd24d">crate</span>
+      <span style="--c:#b3ff66">ammo</span>
+      <span style="--c:#ff4d4d" class="ring">wave spawn</span>
+      <span style="--c:#ff9900" class="box">trigger zone</span>
+    </div>
+    <pre id="summary"></pre>
+    <pre id="cli"></pre>
+    <p class="hint">Open the downloaded file in the game with the editor's Load File.</p>
+  </section>
+</main>
+<script type="module" src="/app.js"></script>
+</body>
+</html>
