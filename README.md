@@ -56,7 +56,6 @@ npm run gen -- --help
 | `--role` | `assault`, `cqb`, `marksman`, `support`, `demolitions`, `scavenger`, `random` | `random` |
 | `--allies` | 0–6 friendly AI squadmates | 2 |
 | `--side` | `left`, `right`, `random` (which end you start at) | `random` |
-| `--respawns` | allow respawns | off |
 | `--time-limit` | `auto` (about 40 s per enemy + 3 min, 8–30 min) or minutes 1–60 | `auto` |
 | `--seed`, `--count` | reproduce an op / make several | random, 1 |
 

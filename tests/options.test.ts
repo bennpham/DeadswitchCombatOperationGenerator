@@ -20,8 +20,8 @@ describe("parseOptions (shared by the CLI and the web UI)", () => {
   });
 
   it("turns text into numbers", () => {
-    const p = parseOptions({ difficulty: "5", hostages: "3", bombs: "4", "defend-time": "45", ambushes: "0", "time-limit": "20", allies: "0", respawns: true });
-    expect(p.ok && p.params).toMatchObject({ difficulty: 5, hostages: 3, bombs: 4, defendTime: 45, ambushes: 0, timeLimit: 20, allies: 0, respawns: true });
+    const p = parseOptions({ difficulty: "5", hostages: "3", bombs: "4", "defend-time": "45", ambushes: "0", "time-limit": "20", allies: "0" });
+    expect(p.ok && p.params).toMatchObject({ difficulty: 5, hostages: 3, bombs: 4, defendTime: 45, ambushes: 0, timeLimit: 20, allies: 0 });
   });
 
   it("names the option behind each error", () => {
@@ -57,8 +57,8 @@ describe("parseOptions (shared by the CLI and the web UI)", () => {
 describe("cliCommand", () => {
   it("lists only what differs from the defaults", () => {
     expect(cliCommand(OPTION_DEFAULTS, 42)).toBe("npm run gen -- --seed 42");
-    expect(cliCommand({ mission: "hostage", hostages: "3", "enemy-health": "2.5", respawns: true }, 7)).toBe(
-      "npm run gen -- --mission hostage --hostages 3 --enemy-health 2.5 --respawns --seed 7",
+    expect(cliCommand({ mission: "hostage", hostages: "3", "enemy-health": "2.5" }, 7)).toBe(
+      "npm run gen -- --mission hostage --hostages 3 --enemy-health 2.5 --seed 7",
     );
   });
 
@@ -97,5 +97,7 @@ describe("describe", () => {
     expect(markers.filter((m) => m.kind === "reinforcement").length).toBe(r.spawnPoints.length);
 
     expect(operationFileName(r.summary)).toBe(`${r.summary.name.replace(/ /g, "_")}_3`);
+    // No respawns, ever.
+    expect(r.envelope.data.settings.bDisableRespawns).toBe(true);
   });
 });

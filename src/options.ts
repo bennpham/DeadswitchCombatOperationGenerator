@@ -32,7 +32,6 @@ export interface OptionValues {
   time: string;
   weather: string;
   "time-limit": string;
-  respawns: boolean;
 }
 export type OptionKey = keyof OptionValues;
 
@@ -54,7 +53,6 @@ export const OPTION_DEFAULTS: Readonly<OptionValues> = {
   time: "day",
   weather: "map",
   "time-limit": "auto",
-  respawns: false,
 };
 
 /** Choices for the options that take a fixed set (first entry = the default where it matters). */
@@ -145,7 +143,6 @@ export function parseOptions(input: Partial<OptionValues>): ParsedOptions {
       role: v.role as PlayerRole | "random",
       allies,
       side: v.side as "left" | "right" | "random",
-      respawns: v.respawns,
       timeLimit,
     },
   };
@@ -158,8 +155,7 @@ export function cliCommand(input: Partial<OptionValues>, seed: number): string {
   for (const key of Object.keys(OPTION_DEFAULTS) as OptionKey[]) {
     const value = v[key];
     if (value === OPTION_DEFAULTS[key]) continue;
-    if (typeof value === "boolean") parts.push(`--${key}`);
-    else if (value.trim() !== "") parts.push(`--${key} ${/^[\w.-]+$/.test(value) ? value : JSON.stringify(value)}`);
+    if (value.trim() !== "") parts.push(`--${key} ${/^[\w.-]+$/.test(value) ? value : JSON.stringify(value)}`);
   }
   parts.push(`--seed ${seed}`);
   return parts.join(" ");

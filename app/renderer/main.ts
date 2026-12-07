@@ -230,9 +230,7 @@ function fillMaps(): void {
 function readForm(): OptionValues {
   const out = { ...OPTION_DEFAULTS };
   for (const key of OPTION_KEYS) {
-    const el = field(key);
-    if (key === "respawns") out.respawns = (el as HTMLInputElement).checked;
-    else (out as Record<string, unknown>)[key] = el.value.trim();
+    out[key] = field(key).value.trim();
   }
   return out;
 }
@@ -242,12 +240,9 @@ function writeForm(v: Partial<OptionValues>): void {
     const value = v[key];
     if (value === undefined) continue;
     const el = field(key);
-    if (key === "respawns") (el as HTMLInputElement).checked = value === true;
-    else {
-      el.value = String(value);
-      // A saved value that no longer exists (e.g. a removed map) falls back to the default.
-      if (el instanceof HTMLSelectElement && el.value !== value) el.value = String(OPTION_DEFAULTS[key]);
-    }
+    el.value = value;
+    // A saved value that no longer exists (e.g. a removed map) falls back to the default.
+    if (el instanceof HTMLSelectElement && el.value !== value) el.value = OPTION_DEFAULTS[key];
   }
   syncRelevance();
 }
@@ -276,7 +271,7 @@ function loadSaved(): Partial<OptionValues> {
     const out: Partial<OptionValues> = {};
     for (const key of OPTION_KEYS) {
       const value = (saved as Record<string, unknown>)[key];
-      if (typeof value === typeof OPTION_DEFAULTS[key]) (out as Record<string, unknown>)[key] = value;
+      if (typeof value === "string") out[key] = value;
     }
     return out;
   } catch {

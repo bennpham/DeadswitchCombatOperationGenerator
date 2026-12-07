@@ -6,7 +6,7 @@
 //                  [--ambushes auto|0-5] [--enemy-health 1] [--ally-health 1]
 //                  [--map map_warehouse|random] [--difficulty 1-5] [--faction militia|spetsnaz|opfor|random]
 //                  [--role assault|cqb|marksman|support|demolitions|scavenger|random] [--allies 2]
-//                  [--side left|right|random] [--respawns] [--time-limit auto|minutes]
+//                  [--side left|right|random] [--time-limit auto|minutes]
 //                  [--seed 123] [--count 1] [--out out] [--no-preview]
 //
 // Writes out/<Operation_Name>_<seed>.json (open it with the in-game editor's Load File) plus a
@@ -43,7 +43,6 @@ const { values } = parseArgs({
     role: { type: "string", default: D.role },
     allies: { type: "string", default: D.allies },
     side: { type: "string", default: D.side },
-    respawns: { type: "boolean", default: D.respawns },
     "time-limit": { type: "string", default: D["time-limit"] },
     seed: { type: "string" },
     count: { type: "string", default: "1" },
@@ -77,7 +76,6 @@ const options: OptionValues = {
   time: values.time,
   weather: values.weather,
   "time-limit": values["time-limit"],
-  respawns: values.respawns,
 };
 const parsed = parseOptions(options);
 if (!parsed.ok) fail(parsed.errors.map((e) => `--${e.key} ${e.message}`).join("\n"));

@@ -83,7 +83,6 @@ export interface GenerateParams {
   allies?: number;
   /** Which end of the map the player starts at. */
   side?: "left" | "right" | "random";
-  respawns?: boolean;
   /**
    * Match length in minutes (settings.timeLimit; the game's default is 5). "auto" scales it
    * with the number of enemies.
@@ -268,7 +267,8 @@ export function generateOperation(params: GenerateParams): GenerateResult {
       description,
       gameModeID: gameMode,
       musicId: "music_game_operation",
-      settings: { bDisableRespawns: !params.respawns, bAllowNightVision: true, timeLimit },
+      // No respawns, ever: a player who dies stays dead.
+      settings: { bDisableRespawns: true, bAllowNightVision: true, timeLimit },
       player: { position: structuredClone(spawn), loadout },
       map,
     },
