@@ -95,20 +95,23 @@ describe("generateOperation on the fixture map", () => {
     }
   });
 
-  it("ambushes: 0 adds none, elimination never gets any, the count is capped by room on the map", () => {
+  it("ambushes: 0 adds none, auto skips elimination, a number works there, the count is capped by room", () => {
     const none = generateOperation({ ...base, map: testMap(), seed: 3, difficulty: 5, side: "left", ambushes: 0, mission: "hostage" });
     expect(none.summary.ambushes).toEqual({ zones: 0, soldiers: 0 });
-    const elim = generateOperation({ ...base, map: testMap(), seed: 3, difficulty: 5, side: "left", ambushes: 5, mission: "elimination" });
-    expect(elim.summary.ambushes).toEqual({ zones: 0, soldiers: 0 });
-    expect(elim.envelope.data.map.triggers).toBeUndefined();
+    const auto = generateOperation({ ...base, map: testMap(), seed: 3, difficulty: 5, side: "left", mission: "elimination" });
+    expect(auto.summary.ambushes).toEqual({ zones: 0, soldiers: 0 });
+    expect(auto.envelope.data.map.triggers).toBeUndefined();
+    const elim = generateOperation({ ...base, map: testMap(), seed: 3, difficulty: 5, side: "left", ambushes: 1, mission: "elimination" });
+    expect(validateOperation(elim.envelope, elim.analysis, elim.placements, elim.spawnPoints)).toEqual([]);
+    expect(elim.summary.ambushes.zones).toBeLessThanOrEqual(1);
     const many = generateOperation({ ...base, map: testMap(), seed: 3, difficulty: 5, side: "left", ambushes: 5, mission: "hostage" });
     expect(validateOperation(many.envelope, many.analysis, many.placements, many.spawnPoints)).toEqual([]);
     expect(many.summary.ambushes.zones).toBeLessThanOrEqual(5);
   });
 
-  it("builds a VIP assassination the way the editor does (op_assassination, no triggers)", () => {
+  it("builds a VIP assassination the way the editor does (op_assassination, no triggers when off)", () => {
     for (let seed = 1; seed <= 10; seed++) {
-      const r = generateOperation({ ...base, map: testMap(), seed, difficulty: 3, mission: "assassination", ambushes: 3, side: "left" });
+      const r = generateOperation({ ...base, map: testMap(), seed, difficulty: 3, mission: "assassination", reinforcements: "off", side: "left" });
       expect(validateOperation(r.envelope, r.analysis, r.placements, r.spawnPoints)).toEqual([]);
       const d = r.envelope.data;
       expect(d.gameModeID).toBe("op_assassination");
@@ -171,6 +174,58 @@ describe("generateOperation on the fixture map", () => {
     expect(t.actions.filter(isSpawnAction).length).toBeGreaterThanOrEqual(3);
     const fixed = generateOperation({ ...base, map: testMap(), seed: 3, difficulty: 3, mission: "sabotage", bombs: 1, defendTime: 7.5, side: "left" });
     expect(fixed.envelope.data.map.objects.find((o) => o.crateType === "bomb")!.detonationTime).toBe(7.5);
+  });
+
+  it("time and weather only change the map when asked, using the stock ops' values", () => {
+    const plain = generateOperation({ ...base, map: testMap(), seed: 8, difficulty: 2, side: "left" });
+    expect(plain.envelope.data.map.ambientColor).toBeUndefined();
+    expect(plain.envelope.data.map.weather).toBe(testMap().weather);
+    expect(plain.summary.environment.time).toBe("day");
+
+    const night = generateOperation({ ...base, map: testMap(), seed: 8, difficulty: 2, side: "left", time: "dusk", weather: "rain" });
+    expect(validateOperation(night.envelope, night.analysis, night.placements, night.spawnPoints)).toEqual([]);
+    const m = night.envelope.data.map;
+    expect(m.ambientColor).toBe(0xe6b26e);
+    expect(m.weather).toBe("rain");
+    expect(m.ambience).toBe("amb_rain");
+    expect(night.envelope.data.settings.bAllowNightVision).toBe(true);
+    expect(night.envelope.data.description).toMatch(/Dusk, rain weather/);
+
+    const dark = generateOperation({ ...base, map: testMap(), seed: 8, difficulty: 2, side: "left", time: "blackout", weather: "clear" });
+    expect(dark.envelope.data.map.ambientColor).toBe(0x141414);
+    expect(dark.envelope.data.map.weather).toBe("");
+
+    // Random is reproducible from the seed, and doesn't disturb anything else in the op.
+    const r1 = generateOperation({ ...base, map: testMap(), seed: 8, difficulty: 2, side: "left", time: "random", weather: "random" });
+    const r2 = generateOperation({ ...base, map: testMap(), seed: 8, difficulty: 2, side: "left", time: "random", weather: "random" });
+    expect(JSON.stringify(r1.envelope)).toBe(JSON.stringify(r2.envelope));
+    expect(r1.envelope.data.map.objects).toEqual(plain.envelope.data.map.objects);
+
+    const bad = structuredClone(night.envelope);
+    bad.data.map.weather = "hail";
+    expect(validateOperation(bad, night.analysis, night.placements, night.spawnPoints).join()).toMatch(/unknown map.weather/);
+  });
+
+  it("shooting the VIP calls in a wave once (object-damaged trigger on his id)", () => {
+    const r = generateOperation({ ...base, map: testMap(), seed: 5, difficulty: 3, mission: "assassination", side: "left" });
+    expect(validateOperation(r.envelope, r.analysis, r.placements, r.spawnPoints)).toEqual([]);
+    const vip = r.envelope.data.map.objects.find((o) => o.bVIP === true)!;
+    const t = (r.envelope.data.map.triggers as Trigger[]).find((x) => x.event.id === vip.id);
+    if (r.summary.assassination!.reinforcements > 0) {
+      expect(t).toBeDefined();
+      expect(t!.numExecutions).toBe(1);
+      expect(t!.event.eventId).not.toBeNull();
+      expect(vip.interactTriggerId).toBeUndefined();
+      expect(t!.actions.filter(isSpawnAction).length).toBe(r.summary.assassination!.reinforcements);
+    }
+  });
+
+  it("assassination has exactly one VIP (the first VIP killed ends the mission)", () => {
+    const r = generateOperation({ ...base, map: testMap(), seed: 4, difficulty: 2, mission: "assassination", side: "left" });
+    const bad = structuredClone(r.envelope);
+    const vip = bad.data.map.objects.find((o) => o.bVIP === true)!;
+    bad.data.map.objects.push({ ...structuredClone(vip), id: "vip2" });
+    expect(validateOperation(bad, r.analysis, r.placements, r.spawnPoints).join()).toMatch(/exactly one enemy VIP/);
   });
 
   it("never puts a hostage below a one-way drop", () => {

@@ -61,7 +61,7 @@ This is a reverse-engineered reference, built from game version `0.1.21-beta.3` 
 ```
 The player plants a bomb at a target, then defends it (a "DEFEND" marker with a countdown ring) for `detonationTime` seconds until it goes off. The HUD counts "N bombs remaining", and **every** target must blow to win. There is no bomb-count field; the mode counts the crates. The editor wrote `"triggers": []`. Targets sit on the floor like any crate (28 px). The export's were dropped mid-air and fell, but the generator places them on the floor. ✅ Spawn triggers work in this mode: generated Shadow Anvil (plant-triggered reinforcements through the crate's `interactTriggerId`, plus 2 ambush zones) loaded and played perfectly (2026-12-06).
 
-**`op_assassination`** ✅ (user playtest, `thunder_tempest_assasin.json`): set both game-mode fields to `op_assassination` and place an enemy with `bVIP:true` (§5.2). Killing the VIP ends the mission. The editor wrote `"triggers": []`. The generator adds no spawn triggers here by design: it's a straight fight like elimination, and the VIP may come to you anyway (decided with the user 2026-12-06). Whether the mode would accept them is untested.
+**`op_assassination`** ✅ (user playtest, `thunder_tempest_assasin.json`): set both game-mode fields to `op_assassination` and place an enemy with `bVIP:true` (§5.2). Killing the VIP ends the mission. The editor wrote `"triggers": []`. Spawn triggers work here (Test G: Desert Spear with 2 ambushes). The VIP may come to you. The generator calls in a wave the first time the VIP is damaged (event `24/48` on his id) ✅: the message showed and the wave came (Hollow Spear 9101, 2026-12-06).
 
 **`op_hostage`** ✅ (user playtest, `Operation_thunder_tempest_rescue.json`): change both game-mode fields to `op_hostage` and place one or more `bHostage` characters (§5.2). There is no rescue-zone object: the player interacts with the hostage to **pick them up**, carries them **back to the player start point**, and the mission is accomplished. The editor also wrote `"triggers": []`. Not yet known: whether every enemy must also die (apparently not), what happens if a hostage dies, and whether several hostages all have to be brought back.
 | `musicId` | string | `music_game_operation`, `music_game_battlezone`, `music_game_battlezone_2`, `music_game_3`, `music_game_campaign`, `music_game_round`, `music_game_start_2`, `music_game_survival_boss` |
@@ -77,7 +77,8 @@ Every key is optional.
 | Key | Type | Notes |
 |---|---|---|
 | `bDisableRespawns` | bool | Typical for co-op ops |
-| `bAllowNightVision` | bool | Pair with a dark `ambientColor` |
+| `bAllowNightVision` | bool | Pair with a dark `ambientColor`. In a blackout (0x141414) the player needs it (Test E, 2026-12-06) |
+| `filterType` | string | Legacy ops use `"night"` (28 ops) and `"chaos"` under `gameData.settings`. In a modern op's `settings`, `"night"` changed nothing (Test H, 2026-12-06) |
 | `preGameTimer` | int (s) | 0 or 3 seen |
 | `bHideMinimap` | bool | |
 | `bDisableDroppedWeapons` | bool | Dead enemies drop nothing |
@@ -105,8 +106,8 @@ The same structure appears in three places:
 | `bounds` | `{width,height}` | For example `6000×3500`. **The origin is the map centre**, so x runs from −w/2 to +w/2 |
 | `layers` | string[] | Background parallax images from `assets/images/game/bg/`, back to front. `[]` is allowed |
 | `ambience` | string | `amb_city`, `amb_combat`, `amb_forest`, `amb_generic`, `amb_jungle`, `amb_rain`, `amb_wind` |
-| `weather` | string | `""`, `forest`, `snow`, `rain`, `desert` |
-| `ambientColor` | int RGB | For example `14540253` (0xDDDDDD). Common in ops. Lower values give night |
+| `weather` | string | `""`, `forest`, `snow`, `rain`, `desert`. Every stock map sets one (e.g. downturn and warehouse `rain`, factory and outpost `snow`). The generator's `--weather` overrides it with a matching `ambience` ✅ (rain showed on sunny Estate, Red Hammer 8101) |
+| `ambientColor` | int RGB | Tints the scene; **it does not turn a day map into night.** 0x666666 on Estate still looked like day, and so did adding the stock night sky + moon to `layers` and `settings.filterType:"night"` (Red Hammer 8101, Test H). The stock night maps are night by their art. 0x141414 is properly dark, night vision needed (Test E) ✅. Unset on every stock map (normal light). Stock ops use `14540253` (0xDDDDDD, chicken_slaughter), `15118958` (0xE6B26E, warm, infestor_training), `6710886` (0x666666, dim, demon_slayer and tutorial) and `1315860` (0x141414, near black, power_outage). The generator's `--time` uses these as dusk/night/blackout 🟡 (awaiting a playtest) |
 | `minimapScaleRatio` | number | 0.05 is typical; 0.03 on 20000-wide maps |
 | `tacticalCrate` | `{x,y}` | |
 | `teamSpawns` | `[{x,y,width,height}]×2` | Index 0 is team 0, the players. **In ops, `teamSpawns[0]` must equal `player.position`** |
@@ -458,7 +459,7 @@ Its trigger has `numExecutions:1` and `event:{eventId:null}` (manual). ✅ Confi
 | Preset | Fields it sets |
 |---|---|
 | Generic enemy | `team:1`, `botSkill:2`, `avatar` (opfor, militia or spetsnaz look), 2-weapon `inventory` |
-| VIP ✅ | `team:1`, `bVIP:true`, `bBot:true`, `health:500`, `botSkill:3`, `bDisableInventory:true`, `melee:"none"` (he punches), `grenade:"smoke"`, `equipment:"kevlar"`, p320 + `flare_gun`. The target in `op_assassination`: killing him ends the mission with a win (user playtest, `thunder_tempest_assasin.json`, 2026-12-06). Loadout and `health` can be changed freely in the editor (the user gave him a katana). |
+| VIP ✅ | `team:1`, `bVIP:true`, `bBot:true`, `health:500`, `botSkill:3`, `bDisableInventory:true`, `melee:"none"` (he punches), `grenade:"smoke"`, `equipment:"kevlar"`, p320 + `flare_gun`. The target in `op_assassination`: killing him ends the mission with a win. With several VIPs, the **first** one killed ends it (Hollow Tempest, 2026-12-06) (user playtest, `thunder_tempest_assasin.json`, 2026-12-06). Loadout and `health` can be changed freely in the editor (the user gave him a katana). |
 | Juggernaut | `name`, `nameFontSize`, `bJuggernaut`, `material:4`, `headshotMaterial:1`, `headshotDamageMultiplier:1.5`, `health:400`, `botSkill:4`, `speedMultiplier:0.6`, `stunMultiplier`/`flashMultiplier:0.5`, `damageModifiers{"2":0.25,"3":0.2,"4":0.25,"5":0.2}`, m249 + smaw + frag |
 | Alpha Juggernaut | As Juggernaut, plus `health:500`, `botSkill:5`, `speedMultiplier:1.5`, `damageModifiers` all 0.1, `avatarScale:1.2`, `avatar.armScale`/`headScale`, `reward:1000`, `bDisableDroppedWeapons`, minigun + rpg + machete |
 | Zombie | `zombieType:"zombie"`, `inventory:[{"id":"zombie"}]`, zombie avatar (`hand_zombie`) |
@@ -504,7 +505,7 @@ There is **no weapon stats JSON**. Stats are compiled into `bundle.bin`.
 
 The generator's catalog is `skins.json` keys only (`npm run scan`): an item without a skin may not be drawable as a pickup. Bots *holding* a `saiga12` loaded fine. `node scripts/scan-game.mjs --report [ids]` shows where the game mentions each ID.
 
-⚠️ **`op_elimination` + spawn triggers = load error.** Silent Bulwark (Downturn, `op_elimination`, 3 ambush zones whose triggers spawn soldiers with action `21`) failed to load with `TypeError: Cannot read properties of null (reading 'data') at i.createObject` (2026-12-05). It was the only elimination op with spawn triggers; the same zones and spawns load and play in `op_hostage` (Iron Raven, Red Hammer), and swapping its other new items didn't matter (the ground `saiga12`). Elimination counts its enemies as a fixed target, so the generator never adds spawn triggers to it (decided with the user 2026-12-06; the validator enforces it).
+⚠️ **`sr25` on the ground = load error** ✅. Two ops failed with `TypeError: Cannot read properties of null (reading 'data') at i.createObject`: Silent Bulwark (elimination with ambushes) and Phantom Lantern 8202 (hostage). The only new item they shared was an `sr25` lying on the ground, and both loaded once it was swapped out (Tests E and F, 2026-12-06). So **spawn triggers work in `op_elimination` too**; the earlier guess that they didn't was wrong. The generator excludes `sr25` (`BROKEN_ITEMS`), and loose ground weapons come only from items proven on the ground: the stock ops' ground `weapon` objects (`GAME_GROUND_ITEM_IDS`, from `npm run scan`) plus playtested ones (`PLAYTEST_GROUND_OK`). The validator enforces both.
 
 The categories below come from the order of the bundle's weapon table plus display names. Borderline entries are 🟡.
 

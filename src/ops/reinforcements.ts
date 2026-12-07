@@ -11,7 +11,7 @@ import type { EnemyFaction } from "../catalog/factions";
 import type { MapObject, Vec2 } from "../core/types";
 import { type BuildContext, type Difficulty, depthWeight } from "./context";
 import { spawnSafeRadius } from "./enemies";
-import { Act, manualTrigger } from "./triggers";
+import { Act, manualTrigger, onDamagedTrigger } from "./triggers";
 import { addFloorZone, waveActions } from "./waves";
 import type { Spot } from "../map/placement";
 
@@ -40,6 +40,11 @@ export interface WaveOptions {
   message: string;
   /** Trigger id prefix, e.g. "trigger_hostage". */
   triggerPrefix: string;
+  /**
+   * What "grab" means for this objective: "interact" (picking up a hostage, planting a bomb) or
+   * "damaged" (the VIP is shot). Default "interact".
+   */
+  grabEvent?: "interact" | "damaged";
   /** Skip the farthest spawn rules (e.g. bombs: the wave has to arrive before it goes off). */
   maxDistance?: number;
 }
@@ -81,11 +86,13 @@ export function addObjectiveWave(
   const triggerId = `${opts.triggerPrefix}_${objective.id}`;
   const size = rng.int(...WAVE[ctx.difficulty]);
   const actions = [Act.message(opts.message), ...waveActions(ctx, faction, spots, size, "reinforcements", 1500)];
-  ctx.triggers.push(manualTrigger(triggerId, actions, { once: true }));
-
-  if (opts.mode === "grab") {
+  if (opts.mode === "grab" && opts.grabEvent === "damaged") {
+    ctx.triggers.push(onDamagedTrigger(triggerId, objective.id, actions));
+  } else if (opts.mode === "grab") {
+    ctx.triggers.push(manualTrigger(triggerId, actions, { once: true }));
     objective.interactTriggerId = triggerId;
   } else {
+    ctx.triggers.push(manualTrigger(triggerId, actions, { once: true }));
     addFloorZone(ctx, triggerId, objective.position.x, objectiveSpot.surfaceY);
   }
   return size;

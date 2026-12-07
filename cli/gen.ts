@@ -1,7 +1,8 @@
 // Generate random operations.
 //
 //   npm run gen -- [--mission elimination|hostage|assassination|sabotage|random]
-//                  [--bombs N] [--defend-time auto|seconds] [--hostages N] [--reinforcements grab|zone|off]
+//                  [--bombs N] [--defend-time auto|seconds]
+//                  [--time day|dusk|blackout|random] [--weather map|clear|rain|snow|desert|forest|random] [--hostages N] [--reinforcements grab|zone|off]
 //                  [--ambushes auto|0-5] [--enemy-health 1] [--ally-health 1]
 //                  [--map map_warehouse|random] [--difficulty 1-5] [--faction militia|spetsnaz|opfor|random]
 //                  [--role assault|cqb|marksman|support|demolitions|scavenger|random] [--allies 2]
@@ -21,6 +22,7 @@ import { MAX_TIME_LIMIT, MIN_TIME_LIMIT, isValidHealthMult, MISSIONS, type Missi
 import { MAX_HOSTAGES } from "../src/ops/hostages";
 import { MAX_AMBUSHES } from "../src/ops/ambushes";
 import { REINFORCEMENT_MODES, type ReinforcementMode } from "../src/ops/reinforcements";
+import { TIME_CHOICES, type TimeOfDay, WEATHER_CHOICES, type Weather } from "../src/ops/environment";
 import type { Difficulty } from "../src/ops/context";
 import { PLAYER_ROLES, type PlayerRole } from "../src/ops/loadout";
 import { renderSvg } from "../src/preview/svg";
@@ -35,6 +37,8 @@ const { values } = parseArgs({
     mission: { type: "string", default: "random" },
     hostages: { type: "string" },
     bombs: { type: "string" },
+    time: { type: "string", default: "day" },
+    weather: { type: "string", default: "map" },
     "defend-time": { type: "string", default: "auto" },
     reinforcements: { type: "string", default: "grab" },
     ambushes: { type: "string", default: "auto" },
@@ -87,9 +91,8 @@ const ambushes = values.ambushes === "auto" ? "auto" : Number(values.ambushes);
 if (ambushes !== "auto" && (!Number.isInteger(ambushes) || ambushes < 0 || ambushes > MAX_AMBUSHES)) {
   fail(`--ambushes must be "auto" or 0-${MAX_AMBUSHES}`);
 }
-if ((values.mission === "elimination" || values.mission === "assassination") && typeof ambushes === "number" && ambushes > 0) {
-  console.warn(`Note: --ambushes is ignored for ${values.mission} missions (only hostage missions get ambushes).`);
-}
+if (!(TIME_CHOICES as readonly string[]).includes(values.time)) fail(`--time must be one of: ${TIME_CHOICES.join(", ")}`);
+if (!(WEATHER_CHOICES as readonly string[]).includes(values.weather)) fail(`--weather must be one of: ${WEATHER_CHOICES.join(", ")}`);
 const bombs = values.bombs === undefined ? undefined : Number(values.bombs);
 if (bombs !== undefined && (!Number.isInteger(bombs) || bombs < 1)) fail("--bombs must be a whole number, 1 or more");
 const defendTime = values["defend-time"] === "auto" ? "auto" : Number(values["defend-time"]);
@@ -135,6 +138,8 @@ for (let i = 0; i < count; i++) {
     ambushes,
     ...(bombs !== undefined ? { bombs } : {}),
     defendTime,
+    time: values.time as TimeOfDay | "random",
+    weather: values.weather as Weather | "map" | "random",
     enemyHealth,
     allyHealth,
     faction: values.faction,
@@ -190,9 +195,14 @@ for (let i = 0; i < count; i++) {
             Planting calls in reinforcements (${s.sabotage.reinforcements} soldiers in all, ${values.reinforcements} trigger).` : ""),
           ]
         : []),
-      ...(s.assassination ? [`  Target:   the VIP, ${s.assassination.bodyguards} bodyguards. Kill the VIP to win.`] : []),
+      ...(s.assassination ? [`  Target:   the VIP, ${s.assassination.bodyguards} bodyguards. Kill the VIP to win.` +
+              (s.assassination.reinforcements ? `
+            Shooting the VIP calls in reinforcements (${s.assassination.reinforcements} soldiers, ${values.reinforcements} trigger).` : "")] : []),
       ...(enemyHealth !== 1 || allyHealth !== 1 ? [`  Health:   enemies x${enemyHealth}, allies x${allyHealth}`] : []),
       ...(s.ambushes.zones ? [`  Ambushes: ${s.ambushes.zones} trigger zone(s), ${s.ambushes.soldiers} soldiers in all`] : []),
+      ...(s.environment.time !== "day" || values.weather !== "map"
+        ? [`  Setting:  ${s.environment.time}, ${s.environment.weather || "clear"} weather`]
+        : []),
       `  You:      ${s.role} — ${s.loadout}` + (s.allies ? `  (+${s.allies} allies)` : ""),
       `  Pickups:  crates [${s.pickups.weaponCrates.join(", ")}], loose [${s.pickups.looseWeapons.join(", ")}], ` +
         `${s.pickups.ammoPacks} ammo packs, ${s.pickups.ammoCrates} ammo crate(s)`,

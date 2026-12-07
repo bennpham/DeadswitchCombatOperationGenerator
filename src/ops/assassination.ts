@@ -1,13 +1,15 @@
 // VIP assassination (gameModeID "op_assassination"): one VIP deep in the map with bodyguards.
+// Only ever one: the first VIP to die ends the mission (user playtest, Hollow Tempest with 2).
 // Killing the VIP ends the mission with a win; no triggers needed (user playtest,
-// thunder_tempest_assasin.json). No ambushes or other spawn triggers, by design: like elimination
-// it's a straight fight, and the VIP may come to you anyway (decided with the user 2026-12-06).
+// thunder_tempest_assasin.json). The first time the VIP is shot he calls in reinforcements
+// (the user's idea after Test G); "zone" calls them when a player reaches his post instead.
 
 import { FLOOR_OFFSET } from "../catalog/offsets";
 import type { EnemyFaction } from "../catalog/factions";
 import { VIP } from "../catalog/presets";
 import { type BuildContext, type Difficulty, addAt, depthWeight } from "./context";
 import { type EnemyRole, addSoldier, spawnSafeRadius } from "./enemies";
+import { type ReinforcementMode, addObjectiveWave } from "./reinforcements";
 
 const BODYGUARDS: Record<Difficulty, number> = { 1: 3, 2: 3, 3: 4, 4: 5, 5: 5 };
 /** The preset VIP just punches; the editor lets you give him any melee weapon. */
@@ -17,10 +19,15 @@ const VIP_SIDEARMS = ["p320", "deagle", "mk23", "fiveseven", "m1911", "g18"] as 
 
 export interface AssassinationSummary {
   bodyguards: number;
+  reinforcements: number;
 }
 
-/** Returns null if there is no room for the VIP. */
-export function buildAssassination(ctx: BuildContext, faction: EnemyFaction): AssassinationSummary | null {
+/** The VIP and bodyguards. Returns null if there is no room for the VIP. */
+export function buildAssassination(
+  ctx: BuildContext,
+  faction: EnemyFaction,
+  reinforcements: ReinforcementMode = "grab",
+): AssassinationSummary | null {
   const { rng, placer } = ctx;
   const spawn = { x: ctx.spawn.x, y: ctx.spawn.y };
   const depth = depthWeight(ctx);
@@ -38,12 +45,10 @@ export function buildAssassination(ctx: BuildContext, faction: EnemyFaction): As
   }
   if (!spot) return null;
   const sidearm = rng.pick(VIP_SIDEARMS);
-  const inventory = VIP.inventory.map((w) =>
-    w.id === "p320" && sidearm !== "p320" ? { id: sidearm, attachments: {} } : w,
-  );
+  const inventory = VIP.inventory.map((w) => (w.id === "p320" && sidearm !== "p320" ? { id: sidearm, attachments: {} } : w));
   const vip = addAt(ctx, spot, "character", FLOOR_OFFSET, { ...VIP, inventory, melee: rng.pick(VIP_MELEE) }, "boss", "VIP");
 
-  const summary: AssassinationSummary = { bodyguards: 0 };
+  const summary: AssassinationSummary = { bodyguards: 0, reinforcements: 0 };
   for (let i = 0; i < BODYGUARDS[ctx.difficulty]; i++) {
     const guardSpot = placer.place({
       group: "enemy",
@@ -55,6 +60,16 @@ export function buildAssassination(ctx: BuildContext, faction: EnemyFaction): As
     const role: EnemyRole = rng.pick(["rifleman", "cqb", "cqb", "heavy"]);
     addSoldier(ctx, faction, guardSpot, role, { hold: rng.chance(0.5), label: "bodyguard" });
     summary.bodyguards++;
+  }
+
+  if (reinforcements !== "off") {
+    summary.reinforcements = addObjectiveWave(ctx, faction, vip, spot, {
+      mode: reinforcements,
+      grabEvent: "damaged",
+      allObjectives: [],
+      message: "[color=red]The VIP is calling for backup![/color]",
+      triggerPrefix: "trigger_vip",
+    });
   }
   return summary;
 }

@@ -166,3 +166,11 @@ export const GAME_ITEM_IDS: readonly string[] = [
   "xmp",
   "xrsmg"
 ];
+
+/** Items the stock ops place on the ground as "weapon" objects. */
+export const GAME_GROUND_ITEM_IDS: readonly string[] = [
+  "flashbang",
+  "foxtrot",
+  "rpg",
+  "stun"
+];

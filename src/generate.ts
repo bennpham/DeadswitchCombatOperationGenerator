@@ -11,6 +11,7 @@ import { Placer } from "./map/placement";
 import { buildAllies } from "./ops/allies";
 import { type AmbushSummary, buildAmbushes, defaultAmbushCount } from "./ops/ambushes";
 import { type AssassinationSummary, buildAssassination } from "./ops/assassination";
+import { type EnvironmentSummary, type TimeOfDay, type Weather, applyEnvironment } from "./ops/environment";
 import { type SabotageSummary, buildSabotage, defaultBombCount, defaultDefendTime } from "./ops/sabotage";
 import type { BuildContext, Difficulty, Placement, SpawnPoint } from "./ops/context";
 import { type EnemySummary, buildEnemies } from "./ops/enemies";
@@ -32,10 +33,14 @@ const GAME_MODE: Record<Mission, GameModeId> = {
 };
 
 /**
- * Modes that get spawn triggers (ambushes, reinforcements). op_elimination crashes with them
- * (FORMAT.md §6) and assassination doesn't want them. op_bomb verified with Shadow Anvil.
+ * Modes that take spawn triggers (ambushes, reinforcements), all verified in game: hostage (Iron
+ * Raven), bomb (Shadow Anvil), elimination (Test F) and assassination (Test G). The earlier
+ * elimination crash was a ground sr25 (FORMAT.md §6).
  */
-export const SPAWN_TRIGGER_MODES: readonly GameModeId[] = ["op_hostage", "op_bomb", "mission"];
+export const SPAWN_TRIGGER_MODES: readonly GameModeId[] = ["op_hostage", "op_bomb", "op_elimination", "op_assassination", "mission"];
+
+/** Modes where ambushes are on by default ("auto"); elsewhere they're opt-in with a number. */
+const AUTO_AMBUSH_MODES: readonly GameModeId[] = ["op_hostage", "op_bomb"];
 
 /** A health multiplier can be any positive number (0.01 = one-shot everything, 10 = bullet sponges). */
 export function isValidHealthMult(n: unknown): n is number {
@@ -62,6 +67,10 @@ export interface GenerateParams {
    * Hostage missions only: ignored for elimination.
    */
   ambushes?: number | "auto";
+  /** Lighting: "day" (the map's own), "dusk", "night", "blackout", or "random". Default "day". */
+  time?: TimeOfDay | "random";
+  /** Weather: "map" (keep the map's), "clear", "rain", "snow", "desert", "forest", or "random". Default "map". */
+  weather?: Weather | "map" | "random";
   /** Multiplies enemy hit points (healthMultiplier on every enemy character). Default 1. */
   enemyHealth?: number;
   /** Multiplies friendly AI hit points (allies, not hostages). Default 1. */
@@ -101,6 +110,7 @@ export interface GenerateSummary {
   hostages: HostageSummary | null;
   assassination: AssassinationSummary | null;
   sabotage: SabotageSummary | null;
+  environment: EnvironmentSummary;
   ambushes: AmbushSummary;
   allies: number;
   pickups: PickupSummary;
@@ -178,7 +188,7 @@ export function generateOperation(params: GenerateParams): GenerateResult {
         )
       : null;
   if (hostages && hostages.hostages === 0) throw new Error(`${map.id}: no room for a hostage the player can carry back`);
-  const assassination = mission === "assassination" ? buildAssassination(ctxFor("assassination"), faction) : null;
+  const assassination = mission === "assassination" ? buildAssassination(ctxFor("assassination"), faction, params.reinforcements ?? "grab") : null;
   if (mission === "assassination" && !assassination) throw new Error(`${map.id}: no room for the VIP`);
   const reinforcementMode = params.reinforcements ?? "grab";
   const sabotage =
@@ -199,13 +209,13 @@ export function generateOperation(params: GenerateParams): GenerateResult {
   );
   // Ambush zones keep clear of objectives (they have their own triggers).
   const hostagePoints = added.filter((o) => o.bHostage === true || o.crateType === "bomb").map((o) => o.position);
-  // Ambushes are a hostage-mission feature: op_elimination failed to load with spawn triggers
-  // (Silent Bulwark), and assassination doesn't need them (a straight fight, like elimination).
-  const ambushCount = !SPAWN_TRIGGER_MODES.includes(gameMode)
-    ? 0
-    : typeof params.ambushes === "number"
+  // On by default where an objective pins the player (hostages, bombs); opt-in elsewhere.
+  const ambushCount =
+    typeof params.ambushes === "number"
       ? params.ambushes
-      : defaultAmbushCount(params.difficulty);
+      : AUTO_AMBUSH_MODES.includes(gameMode)
+        ? defaultAmbushCount(params.difficulty)
+        : 0;
   const ambushes = buildAmbushes(ctxFor("ambushes"), faction, ambushCount, hostagePoints);
   const pickups = buildPickups(ctxFor("pickups"), { scavenger: role === "scavenger" });
 
@@ -213,7 +223,7 @@ export function generateOperation(params: GenerateParams): GenerateResult {
 
   const enemyTotal =
     enemies.soldiers + enemies.juggernauts + enemies.bosses + enemies.turrets + enemies.drones +
-    (hostages?.reinforcements ?? 0) + (sabotage?.reinforcements ?? 0) + ambushes.soldiers;
+    (hostages?.reinforcements ?? 0) + (sabotage?.reinforcements ?? 0) + (assassination?.reinforcements ?? 0) + ambushes.soldiers;
   const timeLimit =
     typeof params.timeLimit === "number" ? params.timeLimit : autoTimeLimit(enemyTotal, hostages?.hostages ?? 0, sabotage ? sabotage.bombs * (1.5 + sabotage.defendTime / 60) : 0);
 
@@ -227,8 +237,13 @@ export function generateOperation(params: GenerateParams): GenerateResult {
       : mission === "assassination"
         ? `Assassinate the VIP protected by ${faction.label} forces.`
         : `Eliminate all ${faction.label} forces.`;
+  const environment = applyEnvironment(map, root.fork("environment"), params.time, params.weather);
+  const conditions = [
+    environment.time !== "day" ? environment.time[0]!.toUpperCase() + environment.time.slice(1) : "",
+    environment.weather ? `${environment.weather} weather` : "",
+  ].filter(Boolean);
   const description =
-    `${objective} Difficulty ${params.difficulty}/5. ` +
+    `${objective} Difficulty ${params.difficulty}/5.${conditions.length ? ` ${conditions.join(", ")}.` : ""} ` +
     `Generated by Deadswitch Combat Operation Generator (seed ${params.seed}).`;
 
   map.objects.push(...added);
@@ -275,6 +290,7 @@ export function generateOperation(params: GenerateParams): GenerateResult {
       hostages,
       assassination,
       sabotage,
+      environment,
       ambushes,
       allies,
       pickups,

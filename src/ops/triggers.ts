@@ -5,6 +5,13 @@
 const EVENT = {
   /** Fired only through a link: interactTriggerId, playerCollideTriggerId, action RunTrigger. */
   manual: null,
+  /** Something happened to an object; the sub-type says what (OBJECT_EVENT). */
+  object: 24,
+} as const;
+
+/** Sub-types of EVENT.object (FORMAT.md §4.1). */
+const OBJECT_EVENT = {
+  damaged: 48,
 } as const;
 
 /** Trigger actions (gameEvent.eventId). */
@@ -39,6 +46,18 @@ export function manualTrigger(id: string, actions: TriggerAction[], opts: { once
     bDisabled: false,
     ...(opts.once ? { numExecutions: 1 } : {}),
     event: { eventId: EVENT.manual },
+    actions,
+    conditions: [],
+  };
+}
+
+/** A trigger that runs the first time the object with this id takes damage. */
+export function onDamagedTrigger(id: string, objectId: string, actions: TriggerAction[]): Trigger {
+  return {
+    id,
+    bDisabled: false,
+    numExecutions: 1,
+    event: { eventId: EVENT.object, type: OBJECT_EVENT.damaged, id: objectId },
     actions,
     conditions: [],
   };

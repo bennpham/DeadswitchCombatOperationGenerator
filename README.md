@@ -34,10 +34,12 @@ npm run gen -- --help
 |---|---|---|
 | `--mission` | `elimination` (kill everyone), `hostage` (carry the hostages back to your start), `assassination` (kill the VIP), `sabotage` (plant and defend bombs), `random` | `random` |
 | `--hostages` | 1–4 hostages for `hostage` missions | 1, or 2 on difficulty 4–5 |
+| `--time` | `day` (the map's own light), `dusk` (warm tint), `blackout` (near pitch black: use night vision), `random`. Maps that are already night (Downturn, Warehouse, Factory, Airport…) stay night | `day` |
+| `--weather` | `map` (keep the map's), `clear`, `rain`, `snow`, `desert`, `forest`, `random` | `map` |
 | `--bombs` | bomb targets for `sabotage` missions | 2, or 3 on difficulty 4–5 |
 | `--defend-time` | seconds a planted bomb must be defended, or `auto` | `auto`: 20–40 s by difficulty (10, the editor default, with reinforcements off) |
-| `--reinforcements` | `grab` (enemy wave when you pick a hostage up or plant a bomb), `zone` (wave when you reach it), `off` | `grab` |
-| `--ambushes` | `auto` or 0–5 hidden trigger zones; walking into one spawns a squad nearby, out of sight. Hostage and sabotage missions | `auto` (1–3 by difficulty) |
+| `--reinforcements` | `grab` (enemy wave when you pick a hostage up, plant a bomb, or first hit the VIP), `zone` (wave when you reach it), `off` | `grab` |
+| `--ambushes` | `auto` or 0–5 hidden trigger zones; walking into one spawns a squad nearby, out of sight. Any mission | `auto`: 1–3 by difficulty in hostage and sabotage missions, none in elimination and assassination |
 | `--map` | `random`, or a map id such as `map_warehouse`, `map_battleship`, `map_siege` | `random` |
 | `--enemy-health`, `--ally-health` | hit-point multiplier, any number above 0 (e.g. `0.01`, `0.5` = half, `2` = double, `10`) | 1 |
 | `--difficulty` | 1–5 (enemy count, skill, juggernauts, boss, turrets, drones, ammo) | 3 |

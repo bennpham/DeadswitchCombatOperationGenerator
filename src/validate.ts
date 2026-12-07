@@ -2,11 +2,12 @@
 // Returns a list of problems; empty means valid.
 
 import type { Envelope, MapObject } from "./core/types";
-import { isKnownItem } from "./catalog/weapons";
+import { isGroundSafe, isKnownItem } from "./catalog/weapons";
 import { type MapAnalysis, yAt } from "./map/analyze";
 import type { Placement, SpawnPoint } from "./ops/context";
 import { type Trigger, isSpawnAction } from "./ops/triggers";
 import { SPAWN_TRIGGER_MODES, isValidHealthMult } from "./generate";
+import { KNOWN_WEATHER_VALUES } from "./ops/environment";
 
 const FIXED_LENGTHS: Record<string, Record<string, number>> = {
   flags: { domination: 3, capture_the_flag: 2, headquarters: 3, frontline: 5 },
@@ -42,6 +43,12 @@ export function validateOperation(
       if (!Array.isArray(group?.[sub]) || group[sub].length !== n) err(`map.${key}.${sub} must have ${n} entries`);
     }
   }
+
+  // Environment fields hold values the game uses.
+  if (map.ambientColor !== undefined && !(Number.isInteger(map.ambientColor) && (map.ambientColor as number) >= 0 && (map.ambientColor as number) <= 0xffffff)) {
+    err(`map.ambientColor must be an RGB integer (got ${String(map.ambientColor)})`);
+  }
+  if (map.weather !== undefined && !KNOWN_WEATHER_VALUES.includes(String(map.weather))) err(`unknown map.weather "${String(map.weather)}"`);
 
   // Unique object ids.
   const seen = new Set<string>();
@@ -82,6 +89,9 @@ export function validateOperation(
       continue;
     }
     for (const id of itemIds(o)) if (!isKnownItem(id)) err(`${o.type} ${o.id}: unknown item "${id}"`);
+    if (o.type === "weapon" && typeof o.weaponId === "string" && !isGroundSafe(o.weaponId)) {
+      err(`weapon ${o.id}: "${o.weaponId}" isn't proven safe on the ground`);
+    }
 
     const floor = analysis.floors[p.floorIndex];
     if (!floor) {
@@ -102,6 +112,15 @@ export function validateOperation(
     if (p.kind === "hostage") {
       if (o.team !== 0 || o.bHostage !== true) err(`hostage ${o.id} must be team 0 with bHostage`);
       if (!analysis.canReturn.has(floor.index)) err(`hostage ${o.id} can't be carried back to the spawn`);
+    }
+  }
+
+  // Triggers that watch an object (e.g. the VIP being damaged) point at one that exists.
+  const objectIds = new Set(map.objects.map((o) => o.id));
+  for (const tr of triggers) {
+    const watched = tr.event.id;
+    if (typeof watched === "string" && !watched.startsWith("{") && !objectIds.has(watched)) {
+      err(`trigger ${tr.id} watches missing object "${watched}"`);
     }
   }
 
@@ -139,8 +158,10 @@ export function validateOperation(
       if (typeof b.detonationTime !== "number" || !(b.detonationTime > 0)) err(`bomb target ${b.id} needs a detonationTime above 0`);
     }
   }
-  if (data.gameModeID === "op_assassination" && !map.objects.some((o) => o.bVIP === true && o.team === 1)) {
-    err("op_assassination needs an enemy VIP");
+  if (data.gameModeID === "op_assassination") {
+    // The first VIP to die ends the mission, so more than one is pointless (user playtest).
+    const vips = map.objects.filter((o) => o.bVIP === true && o.team === 1).length;
+    if (vips !== 1) err(`op_assassination needs exactly one enemy VIP (found ${vips})`);
   }
   const mults = [
     ...map.objects,

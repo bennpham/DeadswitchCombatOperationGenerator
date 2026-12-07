@@ -1,7 +1,7 @@
 // Guns and ammo lying around the map: weapon crates, loose weapons, ammo packs, ammo crates.
 
 import { FLOOR_OFFSET } from "../catalog/offsets";
-import { DMRS, EXOTICS, LAUNCHERS, LMGS, RIFLES, SHOTGUNS, SMGS, SNIPERS } from "../catalog/weapons";
+import { DMRS, EXOTICS, LAUNCHERS, LMGS, RIFLES, SHOTGUNS, SMGS, SNIPERS, isGroundSafe } from "../catalog/weapons";
 import { type BuildContext, addAt } from "./context";
 
 export interface PickupSummary {
@@ -51,14 +51,18 @@ export function buildPickups(ctx: BuildContext, opts: { scavenger: boolean }): P
 
   // Loose weapons ("found" guns). Bots are told to leave them for the players.
   const looseCount = rng.int(2, 4) + (opts.scavenger ? 4 : 0);
-  const looseTable: [readonly string[], number][] = [
-    [RIFLES, 30],
-    [SMGS, 25],
-    [SHOTGUNS, 20],
-    [DMRS, 10],
-    [LAUNCHERS, 8],
-    [["frag", "flashbang"], 7],
-  ];
+  const looseTable = (
+    [
+      [RIFLES, 30],
+      [SMGS, 25],
+      [SHOTGUNS, 20],
+      [DMRS, 10],
+      [LAUNCHERS, 8],
+      [["frag", "flashbang"], 7],
+    ] as [readonly string[], number][]
+  )
+    .map(([ids, w]) => [ids.filter(isGroundSafe), w] as [string[], number])
+    .filter(([ids]) => ids.length > 0);
   for (let i = 0; i < looseCount; i++) {
     // Scavenger needs something close to the start.
     const spot = ctx.placer.place({
