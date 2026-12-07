@@ -6,7 +6,7 @@ Generate random co-op Operations for Deadswitch Combat, in the spirit of the Doo
 
 The output is a `.json` file in the modern editor format (see [FORMAT.md](FORMAT.md) §1.1). The user loads it with the in-game editor's Load File. **We never write into the game folder.**
 
-## Stack decision: TypeScript, with a Node CLI and a local web UI
+## Stack decision: TypeScript, with a Node CLI and an Electron app
 
 The JSON itself is simple. Three parts justify a typed codebase with a visual preview:
 1. **Placement.** Spawns, enemies and pickups must sit on real floors. That means extracting walkable segments from hundreds of collision rectangles, and you debug it by looking at it.
@@ -17,9 +17,9 @@ The pattern follows `Arma3OpGenerators`:
 - a pure generator core
 - a build script that snapshots game data into generated catalog files
 - a smoke test
-- a single HTML page for the UI (here served by a tiny local server, because the maps can't ship in the page: see M3)
+- a single HTML page for the UI (here inside Electron, because the maps can't ship in the page: see M3)
 
-It borrows seeded split RNG streams and validation invariants from `HammerwatchAERogueLikeDungeonGenerator`. Electron is skipped because there is no need to package a desktop app.
+It borrows seeded split RNG streams and validation invariants from `HammerwatchAERogueLikeDungeonGenerator`. Electron, like the Hammerwatch generators, so the app can read the player's own game install (M3).
 
 ## Layout
 
@@ -40,14 +40,15 @@ src/
   validate.ts  invariants (see Verification)
   generate.ts  generateOperation(params, seed) → envelope object  (pure, no I/O)
 cli/gen.ts     npx tsx cli/gen.ts --map map_warehouse --mission hostage --difficulty 3 --seed 123 --out out/
-cli/web.ts     npm run web: 127.0.0.1 server for web/ (esbuild-bundled) and the data/ map snapshot
-web/           index.html + main.ts: params form, Generate, SVG preview, briefing, download
+app/main/      Electron main: finds the install (Steam libraries), reads its maps (read-only), settings, Save As
+app/preload/   window.api over IPC (sandboxed)
+app/renderer/  index.html + main.ts: params form, Generate, SVG preview, briefing, save
 scripts/       scan-game.mjs (reads the game folder → catalog/*.generated.ts), smoke.mjs
 tests/         vitest
 docs/          FORMAT.md, IDEAS.md, PLAN.md, OPEN_QUESTIONS.md
 ```
 
-The game path is configurable through the `DSC_GAME_DIR` environment variable, defaulting to `D:\Program Files (x86)\Steam\steamapps\common\Deadswitch Combat`. Only `scripts/scan-game.mjs` reads it. The generator itself runs on the generated snapshots, so the web UI works without file access.
+The game path is configurable through the `DSC_GAME_DIR` environment variable, defaulting to `D:\Program Files (x86)\Steam\steamapps\common\Deadswitch Combat`. Only `scripts/scan-game.mjs` (the CLI's `data/` snapshot) and the app's `app/main/game.ts` (at run time, from the player's install) read it. The generator core never does file access.
 
 ## Generator flow
 
@@ -123,12 +124,13 @@ The original M2 sketch:
 - Difficulty expressions (`{game.difficulty}`) on health, count and quota.
 - Every stock map gets a suitability profile: size, indoor ratio, verticality.
 
-### M3: Web UI ✅
-Done (2026-12-07): `npm run web`.
-- **Why a server and not one HTML file:** the generator needs the stock maps, and those are the developer's content, so they can't be committed or baked into a page in a public repo. `cli/web.ts` serves `web/index.html`, `web/main.ts` bundled by esbuild on each request, and `/api/maps` (index plus a `random` flag for the Random pool) and `/api/maps/<id>` from `data/maps/`. It binds to 127.0.0.1 only, accepts GET only, and serves only map ids that are in the index.
-- **Generation runs in the browser** with the same pure `src/` core. The options, defaults and checks live in `src/options.ts` (`parseOptions`, `cliCommand`, `mapForSeed`), and the briefing and preview markers live in `src/describe.ts`. Both are shared with `cli/gen.ts`, so a seed plus options gives the same op in both. The page prints the matching CLI command.
-- Preview: the CLI's SVG inline, with zoom (fit, 100%, 200%) and a legend. Downloads: the op `.json` and the preview `.svg`, through a Blob. Options are remembered in localStorage.
-- `web/tsconfig.json` type-checks the browser code with DOM types (part of `npm run typecheck`). Checked in headless Edge: the page generates, and the CLI command it shows reproduces the same op.
+### M3: Desktop app ✅
+Done (2026-12-07). First a local web page (`npm run web`), then turned into an Electron app like the Hammerwatch generators (electron-vite + electron-builder).
+- **Why not one HTML file:** the generator needs the stock maps, and those are the developer's content, so they can't be committed or baked into a page in a public repo. The app reads them from the player's own install at start-up (`app/main/game.ts`: `DSC_GAME_DIR`, then the usual Steam folders and every library in `libraryfolders.vdf`, else the **Game folder…** dialog; remembered in userData `settings.json`). The packaged app holds only `dist/` (checked with `asar list`). A game update needs no rescan, except that the item-id list is built in (`items.generated.ts`); the header shows when it's from an older game version.
+- **Security:** `contextIsolation`, no `nodeIntegration`, sandboxed CJS preload, a CSP, no navigation. IPC only serves map ids from the loaded index and only reveals files the app saved. Save As refuses paths inside the game folder.
+- **Generation runs in the window** with the same pure `src/` core; the op's `gameVersion` is the installed game's. The options, defaults and checks live in `src/options.ts` (`parseOptions`, `cliCommand`, `mapForSeed`), and the briefing and preview markers live in `src/describe.ts`. Both are shared with `cli/gen.ts`, so a seed plus options gives the same op in both. The page prints the matching CLI command.
+- Preview: the CLI's SVG inline, centred on the player's start, with zoom (fit, 100%, 200%) and a legend. Saves: the op `.json` and the preview `.svg` through Save As (last folder remembered, default Downloads), then **Show in folder**. Options are remembered in localStorage.
+- `app/renderer/tsconfig.json` type-checks the window code with DOM types (part of `npm run typecheck`). Checked by driving the built and the packaged app over the DevTools protocol: it finds the install, generates, has no Node in the window, and refuses unknown map ids; the CLI command reproduces the same op. `tests/game.test.ts` covers the folder reader on a fake install.
 - Not done (ideas): per-layer toggles in the preview, "re-roll part" buttons.
 
 ### M4: Stitched maps

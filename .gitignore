@@ -3,3 +3,6 @@ node_modules/
 data/
 # Generated operations and previews
 out/
+# Electron build output (npm run build / npm run dist)
+dist/
+release/

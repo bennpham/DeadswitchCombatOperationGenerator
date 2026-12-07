@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Deadswitch Combat Operation Generator</title>
 <style>
@@ -15,6 +16,9 @@
   header { display: flex; align-items: baseline; gap: 12px; padding: 12px 18px; border-bottom: 1px solid var(--line); }
   header h1 { margin: 0; font-size: 18px; letter-spacing: .02em; }
   header .version { color: var(--dim); font-size: 12px; }
+  header .game { margin-left: auto; display: flex; gap: 8px; align-items: baseline; color: var(--dim); font-size: 12px; min-width: 0; }
+  header .game span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 520px; }
+  header .game button { width: auto; padding: 3px 9px; font-size: 12px; }
   main { display: grid; grid-template-columns: 330px 1fr; min-height: calc(100vh - 50px); }
   form { padding: 14px 16px 24px; border-right: 1px solid var(--line); background: var(--panel); overflow-y: auto; }
   fieldset { border: none; margin: 0 0 14px; padding: 0; }
@@ -48,7 +52,6 @@
   .legend span.box::before { border-radius: 0; background: color-mix(in srgb, var(--c) 20%, transparent); border: 1px dashed var(--c); }
   .legend span.line::before { border-radius: 0; height: 3px; vertical-align: 3px; border: none; }
   pre { background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 10px 12px; overflow-x: auto; margin: 0 0 10px; font: 12.5px/1.5 ui-monospace, Consolas, monospace; }
-  #cli { color: var(--dim); }
   @media (max-width: 800px) { main { grid-template-columns: 1fr; } form { border-right: none; border-bottom: 1px solid var(--line); } }
 </style>
 </head>
@@ -56,6 +59,7 @@
 <header>
   <h1>Deadswitch Combat Operation Generator</h1>
   <span class="version" id="version"></span>
+  <div class="game"><span id="game-path" title="Where the maps are read from (read-only)"></span><button type="button" id="pick-game">Game folder…</button></div>
 </header>
 <main>
   <form id="form" autocomplete="off">
@@ -103,9 +107,10 @@
   <section>
     <div id="status"></div>
     <div class="toolbar">
-      <button type="button" id="download" class="primary" disabled>Download operation (.json)</button>
-      <button type="button" id="download-svg" disabled>Download preview (.svg)</button>
-      <button type="button" id="copy-cli" disabled>Copy CLI command</button>
+      <button type="button" id="download" class="primary" disabled>Save operation…</button>
+      <button type="button" id="download-svg" disabled>Save preview…</button>
+      <button type="button" id="copy-cli" disabled title="The npm run gen command that makes this op (for the command-line tool)">Copy CLI command</button>
+      <button type="button" id="show-saved" hidden>Show in folder</button>
       <label>Zoom <select id="zoom"><option value="fit">Fit</option><option value="1" selected>100%</option><option value="2">200%</option></select></label>
     </div>
     <div id="preview"></div>
@@ -125,10 +130,9 @@
       <span style="--c:#ff9900" class="box">trigger zone</span>
     </div>
     <pre id="summary"></pre>
-    <pre id="cli"></pre>
-    <p class="hint">Open the downloaded file in the game with the editor's Load File.</p>
+    <p class="hint">Open the saved file in the game with the editor's Load File.</p>
   </section>
 </main>
-<script type="module" src="/app.js"></script>
+<script type="module" src="./main.ts"></script>
 </body>
 </html>

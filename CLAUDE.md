@@ -8,15 +8,15 @@ A random operation (co-op mission) generator for Deadswitch Combat, a 2D side-sc
 - `node scripts/scan-game.mjs --report [ids]`: where the game mentions each item id (skins, anims, game code, stock ops). Writes nothing.
 - `node scripts/scan-game.mjs --fields key1 key2`: every value those keys take in the stock ops, and where. Writes nothing.
 - `npm run gen -- --help`: generate operations into `out/`.
-- `npm run web`: the web UI at http://127.0.0.1:5173/ (local only). Options and their checks live in `src/options.ts`, shared with the CLI: add a new option there, then to `cli/gen.ts` and `web/index.html`.
+- `npm run dev`: the Electron app with hot reload. `npm run build` (typecheck + bundle into `dist/`), `npm run dist:win` (installer into `release/`). Options and their checks live in `src/options.ts`, shared with the CLI: add a new option there, then to `cli/gen.ts` and `app/renderer/index.html`.
 - `npm run typecheck && npm test`: the gate. `npm run smoke`: 50 seeds × every playable map.
 - `npx tsx scripts/preview-maps.ts [mapId]`: floor/reachability previews to `out/maps/`. Look at the PNG when changing `src/map/`.
 
 ## Rules
 
-- **Never write into the game folder** (`D:\Program Files (x86)\Steam\steamapps\common\Deadswitch Combat`). Read it only, and only from `scripts/scan-game.mjs`. The generated output is a file the user loads in the in-game editor.
+- **Never write into the game folder** (`D:\Program Files (x86)\Steam\steamapps\common\Deadswitch Combat`). Read it only, and only from `scripts/scan-game.mjs` (CLI snapshot) and `app/main/game.ts` (the app reads the player's own install at run time). Tests never touch it. The generated output is a file the user loads in the in-game editor.
 - **Never commit game content.** The repo is public. `data/` (map snapshots) and `out/` (generated ops) are gitignored. Only the item-id list is committed. The user's own exports in `D:\Users\benng\Downloads\Deadswitch Combat\` contain their in-game name, so don't copy them into the repo as fixtures either.
-- **Layering:** `src/` is the pure generator core: no I/O, no clock, deterministic for a given seed. `cli/` and `scripts/` do the file I/O. `web/` is the browser side: it gets maps from `cli/web.ts`, never from the repo.
+- **Layering:** `src/` is the pure generator core: no I/O, no clock, deterministic for a given seed. `cli/` and `scripts/` do the file I/O. `app/` is the Electron app: `app/main` (game folder, settings, saving), `app/preload` (window.api), `app/renderer` (the window: runs the src/ core). The packaged app ships no game content.
 - **Emit only the modern format-B envelope** (`{gameVersion,date,type:"operation",data:{...,map:{...}}}`). Never emit legacy format A.
 - **Coordinates:**
   - the origin is the map centre and y points down

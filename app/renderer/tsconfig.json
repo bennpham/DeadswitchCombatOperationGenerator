@@ -1,0 +1,9 @@
+{
+  // The app window: same strict settings as the root, plus DOM types (kept out of src/ and app/main).
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "types": []
+  },
+  "include": [".", "../shared"]
+}

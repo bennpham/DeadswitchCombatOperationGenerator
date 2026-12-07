@@ -1,16 +1,46 @@
 {
   "name": "deadswitch-combat-operation-generator",
+  "productName": "Deadswitch Combat Operation Generator",
   "version": "0.1.0",
   "private": true,
   "description": "Random co-op operation generator for Deadswitch Combat",
+  "author": "bennpham",
   "type": "module",
+  "main": "dist/main/index.js",
   "scripts": {
+    "dev": "electron-vite dev",
+    "start": "electron-vite preview",
+    "build": "npm run typecheck && electron-vite build",
+    "dist": "npm run build && electron-builder",
+    "dist:win": "npm run build && electron-builder --win",
     "scan": "node scripts/scan-game.mjs",
     "gen": "tsx cli/gen.ts",
-    "web": "tsx cli/web.ts",
     "smoke": "tsx scripts/smoke.ts",
-    "typecheck": "tsc --noEmit && tsc --noEmit -p web",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p app/renderer",
     "test": "vitest run"
+  },
+  "build": {
+    "appId": "com.bennpham.deadswitchopgen",
+    "productName": "Deadswitch Combat Operation Generator",
+    "icon": "build/icons/icon.png",
+    "files": [
+      "dist/**/*"
+    ],
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "win": {
+      "target": "nsis",
+      "icon": "build/icons/icon.png"
+    },
+    "mac": {
+      "target": "dmg"
+    },
+    "linux": {
+      "target": "AppImage",
+      "category": "Game"
+    }
   },
   "engines": {
     "node": ">=20"
@@ -18,9 +48,20 @@
   "devDependencies": {
     "@resvg/resvg-js": "^2.6.2",
     "@types/node": "^26.6.11",
-    "esbuild": "^0.28.2",
+    "electron": "^43.9.1",
+    "electron-builder": "^26.18.0",
+    "electron-vite": "^5.0.0",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
+    "vite": "^7.3.8",
     "vitest": "^5.1.2"
+  },
+  "//overrides": "All transitive, dev-only (electron-builder build chain), copied from the Hammerwatch generator: forces minimatch@11 (GHSA-g3hv-75wg-m249 fix) and brace-expansion@5 (GHSA-mh99-v99m-4gvg guard). app-builder-lib exact-pins asar/universal, so overrides are needed.",
+  "overrides": {
+    "@electron/asar": "^4.2.1",
+    "@electron/universal": "^3.0.6",
+    "filelist": "^2.0.2",
+    "minimatch": "^11.0.9",
+    "global-agent": "^4.1.3"
   }
 }

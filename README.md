@@ -2,7 +2,7 @@
 
 A random co-op **Operation** generator for [Deadswitch Combat](https://store.steampowered.com/app/3408170/), in the spirit of Door Kickers' random ops. You pick a map, a difficulty, an enemy faction and your role. It writes an operation `.json` that you open with the in-game editor. Random and stitched maps are planned for later.
 
-**Status:** M3 (web UI) done. It generates four mission types on the stock maps, from the command line or a page in your browser:
+**Status:** M3 (desktop app) done. It generates four mission types on the stock maps, from a desktop app or the command line:
 - "kill every enemy" (`op_elimination`)
 - hostage rescue (`op_hostage`)
 - VIP assassination (`op_assassination`)
@@ -21,13 +21,14 @@ npm run scan     # reads the game folder (read-only) and snapshots its maps into
 
 If the game isn't at `D:\Program Files (x86)\Steam\steamapps\common\Deadswitch Combat`, set `DSC_GAME_DIR` first. The snapshot in `data/` is gitignored, because the maps are the developer's content.
 
-## Web UI
+## Desktop app
 
 ```sh
-npm run web      # then open http://127.0.0.1:5173/  (PORT=... to change it)
+npm run dev        # run it from source (hot reload)
+npm run dist:win   # build the Windows installer into release/
 ```
 
-A local page with every option below as a form. **Generate** shows the map preview and the briefing; **Download operation** saves the `.json` for the editor's Load File. **New operation** rolls a new seed. The page shows the matching `npm run gen` command, and the same seed and options make the same op in both. The server only listens on your own machine and serves the map snapshot from `data/`, so it needs `npm run scan` first.
+An Electron app with every option below as a form. It finds Deadswitch Combat in your Steam libraries (or use **Game folder…** to point at it) and reads the maps from there, read-only, so it needs no `npm run scan` and ships none of the game's files. **Generate** shows the map preview and the briefing; **Save operation…** writes the `.json` for the editor's Load File (it won't save into the game folder); **New operation** rolls a new seed. **Copy CLI command** gives the matching `npm run gen` command: the same seed and options make the same op in both.
 
 ## Generate an operation from the command line
 

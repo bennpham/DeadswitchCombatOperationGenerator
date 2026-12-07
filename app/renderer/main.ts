@@ -1,23 +1,23 @@
-// Browser side of the web UI (cli/web.ts serves it bundled as /app.js). Reads the form, runs the
-// pure generator from src/, shows the preview and briefing, and downloads the op JSON.
+// The app window. Reads the form, runs the pure generator from src/, shows the preview and
+// briefing, and saves the op JSON. Maps and saving go through window.api (app/preload, app/main).
 
-import { ENEMY_FACTIONS } from "../src/catalog/factions";
-import { GAME_VERSION } from "../src/catalog/items.generated";
-import type { DscMap } from "../src/core/types";
-import { operationFileName, previewMarkers, previewTitle, summaryLines } from "../src/describe";
-import { type GenerateResult, generateOperation } from "../src/generate";
-import { MAX_AMBUSHES } from "../src/ops/ambushes";
-import { OPTION_CHOICES, OPTION_DEFAULTS, type OptionKey, type OptionValues, cliCommand, mapForSeed, parseOptions } from "../src/options";
-import { renderSvg } from "../src/preview/svg";
-import { validateOperation } from "../src/validate";
+import { ENEMY_FACTIONS } from "../../src/catalog/factions";
+import { GAME_VERSION } from "../../src/catalog/items.generated";
+import type { DscMap } from "../../src/core/types";
+import { operationFileName, previewMarkers, previewTitle, summaryLines } from "../../src/describe";
+import { type GenerateResult, generateOperation } from "../../src/generate";
+import { MAX_AMBUSHES } from "../../src/ops/ambushes";
+import { OPTION_CHOICES, OPTION_DEFAULTS, type OptionKey, type OptionValues, cliCommand, mapForSeed, parseOptions } from "../../src/options";
+import { renderSvg } from "../../src/preview/svg";
+import { validateOperation } from "../../src/validate";
+import type { GameInfo, MapEntry, RendererApi } from "../shared/ipc";
 
-interface MapEntry {
-  id: string;
-  name: string;
-  hidden: boolean;
-  /** In the pool "Random" picks from. */
-  random: boolean;
+declare global {
+  interface Window {
+    api: RendererApi;
+  }
 }
+const api = window.api;
 
 const STORAGE_KEY = "dsc-opgen-options";
 const OPTION_KEYS = Object.keys(OPTION_DEFAULTS) as OptionKey[];
@@ -48,24 +48,22 @@ const form = $<HTMLFormElement>("form");
 const status = $("status");
 const preview = $("preview");
 const summary = $("summary");
-const cli = $("cli");
 const field = (key: OptionKey) => form.elements.namedItem(key) as HTMLInputElement | HTMLSelectElement;
 const seedInput = $<HTMLInputElement>("seed");
 
 const mapCache = new Map<string, DscMap>();
+let game: GameInfo | null = null;
 let maps: MapEntry[] = [];
 let last: { result: GenerateResult; svg: string; options: OptionValues } | null = null;
+let lastSaved: string | null = null;
 
 void start();
 
 async function start(): Promise<void> {
-  const index = (await fetchJson("/api/maps")) as { gameVersion: string; maps: MapEntry[] };
-  maps = index.maps;
-  $("version").textContent = `game ${index.gameVersion}` + (index.gameVersion !== GAME_VERSION ? ` (catalog from ${GAME_VERSION}: run npm run scan)` : "");
-
   for (const [key, choices] of Object.entries(OPTION_CHOICES)) fillSelect(key, choices);
   fillSelect("ambushes", ["auto", ...Array.from({ length: MAX_AMBUSHES + 1 }, (_, i) => String(i))]);
-  fillMaps();
+  const init = await api.init();
+  setGame(init.game);
   writeForm({ ...OPTION_DEFAULTS, ...loadSaved() });
   seedInput.value = String(randomSeed());
 
@@ -89,17 +87,48 @@ async function start(): Promise<void> {
     saveOptions();
   });
   $("download").addEventListener("click", () => {
-    if (last) download(`${operationFileName(last.result.summary)}.json`, JSON.stringify(last.result.envelope), "application/json");
+    if (last) void save(`${operationFileName(last.result.summary)}.json`, JSON.stringify(last.result.envelope), "json");
   });
   $("download-svg").addEventListener("click", () => {
-    if (last) download(`${operationFileName(last.result.summary)}.svg`, last.svg, "image/svg+xml");
+    if (last) void save(`${operationFileName(last.result.summary)}.svg`, last.svg, "svg");
+  });
+  $("show-saved").addEventListener("click", () => {
+    if (lastSaved) void api.showInFolder(lastSaved);
   });
   $("copy-cli").addEventListener("click", () => {
     if (last) void navigator.clipboard.writeText(cliCommand(last.options, last.result.summary.seed)).then(() => setStatus("CLI command copied.", "ok"));
   });
+  $("pick-game").addEventListener("click", () => {
+    void api.pickGameFolder().then((r) => {
+      if (!r.ok) return setStatus(r.message, game ? "" : "error");
+      setGame(r.game);
+      writeForm(readForm());
+      void run();
+    });
+  });
   $<HTMLSelectElement>("zoom").addEventListener("change", applyZoom);
   syncRelevance();
-  await run();
+
+  if (game) await run();
+  else {
+    setStatus(
+      (init.gameError ?? "Deadswitch Combat wasn't found in the usual Steam folders.") +
+        '\nClick "Game folder…" (top right) and choose its install folder, e.g. steamapps/common/Deadswitch Combat. The maps are read from there, read-only.',
+      "error",
+    );
+  }
+}
+
+/** Use this install's maps (null = none found yet). */
+function setGame(g: GameInfo | null): void {
+  game = g;
+  maps = g?.maps ?? [];
+  mapCache.clear();
+  $("game-path").textContent = g ? g.path : "Game not found";
+  // The item list is built into the app; a newer game may have weapons it doesn't know yet.
+  $("version").textContent = g ? `game ${g.version}` + (g.version !== GAME_VERSION ? ` · item list from ${GAME_VERSION}` : "") : "";
+  fillMaps();
+  setBusy(false);
 }
 
 async function run(): Promise<void> {
@@ -115,7 +144,8 @@ async function run(): Promise<void> {
     }
   }
   if (!/^\s*-?\d+\s*$/.test(seedInput.value) || !Number.isSafeInteger(seed)) problems.push("Seed must be a whole number");
-  if (problems.length > 0 || !parsed.ok) return setStatus(problems.join("\n"), "error");
+  if (!game) problems.push('Choose the game folder first ("Game folder…", top right)');
+  if (problems.length > 0 || !parsed.ok || !game) return setStatus(problems.join("\n"), "error");
 
   setBusy(true);
   setStatus("Generating…");
@@ -129,7 +159,8 @@ async function run(): Promise<void> {
       map: await loadMap(mapId),
       seed,
       date: new Date().toISOString(),
-      gameVersion: GAME_VERSION,
+      // The installed game's version, as the editor would write it.
+      gameVersion: game.version,
     });
     const errors = validateOperation(result.envelope, result.analysis, result.placements, result.spawnPoints);
     const svg = renderSvg(result.envelope.data.map, result.analysis, {
@@ -139,8 +170,8 @@ async function run(): Promise<void> {
     });
     preview.innerHTML = svg;
     applyZoom();
+    centerOn(result.envelope.data.map.bounds, result.envelope.data.player.position);
     summary.textContent = summaryLines(result.summary).join("\n");
-    cli.textContent = cliCommand(options, seed);
     if (errors.length > 0) {
       last = null;
       setStatus(`Seed ${seed} on ${mapId} failed validation (please report it):\n  ${errors.join("\n  ")}`, "error");
@@ -156,19 +187,21 @@ async function run(): Promise<void> {
   }
 }
 
+async function save(name: string, text: string, kind: "json" | "svg"): Promise<void> {
+  const r = await api.saveFile({ name, text, kind });
+  if (!r.ok) return setStatus(r.message, r.message === "Save cancelled." ? "" : "error");
+  lastSaved = r.path;
+  $("show-saved").hidden = false;
+  setStatus(`Saved ${r.path}` + (kind === "json" ? " · open it with the editor's Load File." : ""), "ok");
+}
+
 async function loadMap(id: string): Promise<DscMap> {
   let map = mapCache.get(id);
   if (!map) {
-    map = (await fetchJson(`/api/maps/${encodeURIComponent(id)}`)) as DscMap;
+    map = await api.loadMap(id);
     mapCache.set(id, map);
   }
   return map;
-}
-
-async function fetchJson(url: string): Promise<unknown> {
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`${url}: ${res.status} ${await res.text()}`);
-  return res.json();
 }
 
 function fillSelect(key: string, values: readonly string[]): void {
@@ -179,6 +212,7 @@ function fillSelect(key: string, values: readonly string[]): void {
 
 function fillMaps(): void {
   const select = field("map") as HTMLSelectElement;
+  const current = select.value;
   const listed = maps.filter((m) => !m.hidden);
   const hidden = maps.filter((m) => m.hidden);
   const option = (m: MapEntry) => new Option(`${m.name}${m.random ? "" : " (not in Random)"}`, m.id);
@@ -189,6 +223,8 @@ function fillMaps(): void {
     return g;
   };
   select.replaceChildren(new Option("Random (seed picks)", "random"), group("Maps", listed), ...(hidden.length ? [group("Hidden in game", hidden)] : []));
+  select.value = current;
+  if (select.value !== current) select.value = "random";
 }
 
 function readForm(): OptionValues {
@@ -229,7 +265,7 @@ function saveOptions(): void {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(readForm()));
   } catch {
-    // Storage off (private mode): options just aren't remembered.
+    // Storage off: options just aren't remembered.
   }
 }
 
@@ -264,13 +300,13 @@ function applyZoom(): void {
   }
 }
 
-function download(name: string, text: string, type: string): void {
-  const url = URL.createObjectURL(new Blob([text], { type }));
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = name;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+/** Scroll the preview so a map point (origin at the map centre) is in the middle of the view. */
+function centerOn(bounds: { width: number; height: number }, p: { x: number; y: number }): void {
+  const svg = preview.querySelector("svg");
+  if (!svg) return;
+  const k = svg.getBoundingClientRect().width / bounds.width;
+  preview.scrollLeft = (p.x + bounds.width / 2) * k - preview.clientWidth / 2;
+  preview.scrollTop = (p.y + bounds.height / 2) * k - preview.clientHeight / 2;
 }
 
 function setStatus(text: string, kind: "ok" | "error" | "" = ""): void {
@@ -279,7 +315,7 @@ function setStatus(text: string, kind: "ok" | "error" | "" = ""): void {
 }
 
 function setBusy(busy: boolean): void {
-  for (const id of ["generate", "new"]) $<HTMLButtonElement>(id).disabled = busy;
+  for (const id of ["generate", "new"]) $<HTMLButtonElement>(id).disabled = busy || !game;
   for (const id of ["download", "download-svg", "copy-cli"]) $<HTMLButtonElement>(id).disabled = busy || !last;
 }
 
