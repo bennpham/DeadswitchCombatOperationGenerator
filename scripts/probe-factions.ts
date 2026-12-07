@@ -32,12 +32,11 @@ const probes: { file: string; title: string; check: string[]; params: Partial<Ge
   {
     file: "probe_zombie_types",
     title: "Probe Zombie Types",
-    params: { mission: "elimination", faction: "zombies", difficulty: 3, ambushes: 1 },
+    params: { mission: "elimination", faction: "zombies", difficulty: 3 },
     tweak: oneOfEachZombie,
     check: [
       "The op loads (an unknown zombieType could break loading, as a ground sr25 did).",
       "Each named zombie looks and fights like its type; names ending in (?) are the unproven types.",
-      "The ambush spawns zombies when you walk into its zone.",
     ],
   },
   {

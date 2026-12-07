@@ -118,15 +118,23 @@ describe("generateOperation on the fixture map", () => {
     }
   });
 
-  it("ambushes: 0 adds none, auto skips elimination, a number works there, the count is capped by room", () => {
+  it("ambushes: 0 adds none, elimination never gets any, the count is capped by room", () => {
     const none = generateOperation({ ...base, map: testMap(), seed: 3, difficulty: 5, side: "left", ambushes: 0, mission: "hostage" });
     expect(none.summary.ambushes).toEqual({ zones: 0, soldiers: 0 });
     const auto = generateOperation({ ...base, map: testMap(), seed: 3, difficulty: 5, side: "left", mission: "elimination" });
     expect(auto.summary.ambushes).toEqual({ zones: 0, soldiers: 0 });
     expect(auto.envelope.data.map.triggers).toBeUndefined();
-    const elim = generateOperation({ ...base, map: testMap(), seed: 3, difficulty: 5, side: "left", ambushes: 1, mission: "elimination" });
-    expect(validateOperation(elim.envelope, elim.analysis, elim.placements, elim.spawnPoints)).toEqual([]);
-    expect(elim.summary.ambushes.zones).toBeLessThanOrEqual(1);
+    // Spawned enemies don't count toward elimination's tally (user playtest), so a number is ignored there.
+    for (const faction of ["militia", "zombies", "chickens"]) {
+      const elim = generateOperation({ ...base, map: testMap(), seed: 3, difficulty: 5, side: "left", ambushes: 5, mission: "elimination", faction });
+      expect(validateOperation(elim.envelope, elim.analysis, elim.placements, elim.spawnPoints)).toEqual([]);
+      expect(elim.summary.ambushes).toEqual({ zones: 0, soldiers: 0 });
+      expect(elim.spawnPoints).toEqual([]);
+      expect(elim.envelope.data.map.triggers).toBeUndefined();
+    }
+    const hand = generateOperation({ ...base, map: testMap(), seed: 3, difficulty: 5, side: "left", ambushes: 1, mission: "hostage" });
+    hand.envelope.data.gameModeID = hand.envelope.data.map.gameModeId = "op_elimination";
+    expect(validateOperation(hand.envelope, hand.analysis, hand.placements, hand.spawnPoints).join("\n")).toMatch(/doesn't count spawned enemies/);
     const many = generateOperation({ ...base, map: testMap(), seed: 3, difficulty: 5, side: "left", ambushes: 5, mission: "hostage" });
     expect(validateOperation(many.envelope, many.analysis, many.placements, many.spawnPoints)).toEqual([]);
     expect(many.summary.ambushes.zones).toBeLessThanOrEqual(5);

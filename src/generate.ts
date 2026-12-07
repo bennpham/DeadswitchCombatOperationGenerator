@@ -40,6 +40,13 @@ const GAME_MODE: Record<Mission, GameModeId> = {
  */
 export const SPAWN_TRIGGER_MODES: readonly GameModeId[] = ["op_hostage", "op_bomb", "op_elimination", "op_assassination", "mission"];
 
+/**
+ * Modes that must not spawn enemies from triggers. Elimination's tally of enemies left is set at
+ * the start, and spawned ones don't add to it: killing them only brings the end sooner (user
+ * playtest, 2026-12-07). So no ambushes there (it has no objective to reinforce either).
+ */
+export const NO_SPAWNS_MODES: readonly GameModeId[] = ["op_elimination"];
+
 /** Modes where ambushes are on by default ("auto"); elsewhere they're opt-in with a number. */
 const AUTO_AMBUSH_MODES: readonly GameModeId[] = ["op_hostage", "op_bomb"];
 
@@ -65,7 +72,8 @@ export interface GenerateParams {
   reinforcements?: ReinforcementMode;
   /**
    * Sensor zones that spawn a squad when a player walks in. "auto" = by difficulty for hostage and
-   * sabotage, none for elimination and assassination; a number forces that many (0 = none).
+   * sabotage, none for assassination; a number forces that many (0 = none). Never in elimination
+   * (see NO_SPAWNS_MODES).
    */
   ambushes?: number | "auto";
   /** Lighting: "day" (the map's own), "dusk", "blackout", or "random". Default "day". */
@@ -217,9 +225,11 @@ export function generateOperation(params: GenerateParams): GenerateResult {
   );
   // Ambush zones keep clear of objectives (they have their own triggers).
   const hostagePoints = added.filter((o) => o.bHostage === true || o.crateType === "bomb").map((o) => o.position);
-  // On by default where an objective pins the player (hostages, bombs); opt-in elsewhere.
-  const ambushCount =
-    typeof params.ambushes === "number"
+  // On by default where an objective pins the player (hostages, bombs); opt-in elsewhere; never
+  // where spawned enemies would make the mission easier (elimination).
+  const ambushCount = NO_SPAWNS_MODES.includes(gameMode)
+    ? 0
+    : typeof params.ambushes === "number"
       ? params.ambushes
       : AUTO_AMBUSH_MODES.includes(gameMode)
         ? defaultAmbushCount(params.difficulty)

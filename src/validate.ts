@@ -7,7 +7,7 @@ import { isGroundSafe, isKnownItem } from "./catalog/weapons";
 import { type MapAnalysis, yAt } from "./map/analyze";
 import type { Placement, SpawnPoint } from "./ops/context";
 import { type Trigger, isSpawnAction } from "./ops/triggers";
-import { SPAWN_TRIGGER_MODES, isValidHealthMult } from "./generate";
+import { NO_SPAWNS_MODES, SPAWN_TRIGGER_MODES, isValidHealthMult } from "./generate";
 import { KNOWN_WEATHER_VALUES } from "./ops/environment";
 
 const FIXED_LENGTHS: Record<string, Record<string, number>> = {
@@ -137,7 +137,8 @@ export function validateOperation(
   for (const t of triggers) {
     for (const a of t.actions ?? []) {
       if (!isSpawnAction(a)) continue;
-      if (!SPAWN_TRIGGER_MODES.includes(data.gameModeID)) err(`trigger ${t.id} spawns objects, which ${data.gameModeID} isn't known to support`);
+      if (NO_SPAWNS_MODES.includes(data.gameModeID)) err(`trigger ${t.id} spawns objects, but ${data.gameModeID} doesn't count spawned enemies (they would end it sooner)`);
+      else if (!SPAWN_TRIGGER_MODES.includes(data.gameModeID)) err(`trigger ${t.id} spawns objects, which ${data.gameModeID} isn't known to support`);
       const o = a.gameEvent as unknown as MapObject;
       for (const id of itemIds(o)) if (!isKnownItem(id)) err(`trigger ${t.id} spawns unknown item "${id}"`);
       for (const problem of creatureProblems(o)) err(`trigger ${t.id} spawns ${o.type}: ${problem}`);

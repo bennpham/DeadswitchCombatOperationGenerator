@@ -48,7 +48,7 @@ npm run gen -- --help
 | `--bombs` | bomb targets for `sabotage` missions | 2, or 3 on difficulty 4–5 |
 | `--defend-time` | seconds a planted bomb must be defended, or `auto` | `auto`: 20–40 s by difficulty (10, the editor default, with reinforcements off) |
 | `--reinforcements` | `grab` (enemy wave when you pick a hostage up, plant a bomb, or first hit the VIP), `zone` (wave when you reach it), `off` | `grab` |
-| `--ambushes` | `auto` or 0–5 hidden trigger zones; walking into one spawns a squad nearby, out of sight. Any mission | `auto`: 1–3 by difficulty in hostage and sabotage missions, none in elimination and assassination |
+| `--ambushes` | `auto` or 0–5 hidden trigger zones; walking into one spawns a squad nearby, out of sight. Not in elimination: spawned enemies don't add to its count of enemies left, so they'd only end it sooner | `auto`: 1–3 by difficulty in hostage and sabotage missions, none in assassination |
 | `--map` | `random`, or a map id such as `map_warehouse`, `map_battleship`, `map_siege` | `random` |
 | `--enemy-health`, `--ally-health` | hit-point multiplier, any number above 0 (e.g. `0.01`, `0.5` = half, `2` = double, `10`) | 1 |
 | `--difficulty` | 1–5 (enemy count, skill, juggernauts, boss, turrets, drones, ammo) | 3 |
