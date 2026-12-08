@@ -44,6 +44,19 @@ These are things the files alone could not settle. Most can be answered by build
    - Is there a built-in follow?
 11. **`numExecutions` semantics** when the field is missing: is it truly unlimited?
 
+## Mission mode and campaign-style ops
+
+See FORMAT.md §1.1 (`mission`) and §8.1 (the DS3 campaign). **Not needed by the generator:** it doesn't emit `mission` ops (PLAN.md M2, decision 2026-12-07). Kept for anyone hand-building missions.
+
+19. **`mission` with no ending trigger:** what happens when the time limit runs out, and when every player dies with respawns off? Is it a loss, a draw, or does the match hang? The user's own `Warehouse.json` (`mission`, no triggers) is a ready test case. This decides which loss triggers a generated mission must add itself.
+20. **Card portraits:** does action `25/3` take the campaign's `atlas_cards` icons (`wilkin`, `hero_moussa`, …) in `icon`?
+21. **`bFailIfKilled` in format B:** does it fail the mission when the ally dies, as in the legacy campaign, or is a `24/50` loss trigger needed?
+22. **`nextId` in format B:** can a modern op chain to the next one, or is a campaign just separate files?
+
+## Workshop maps
+
+23. **`publishedFileID` carried over:** if an op keeps a Workshop map's `author` and `publishedFileID` (FORMAT.md §2.1), does "Publish to Workshop" try to update that item? The generator should drop both either way.
+
 ## Zombie and chicken probes
 
 All answered by the probe ops from `npx tsx scripts/probe-factions.ts` (user playtest, 2026-12-07). Run them again after a game update.

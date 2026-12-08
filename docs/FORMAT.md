@@ -64,6 +64,14 @@ The player plants a bomb at a target, then defends it (a "DEFEND" marker with a 
 **`op_assassination`** ✅ (user playtest, `thunder_tempest_assasin.json`): set both game-mode fields to `op_assassination` and place an enemy with `bVIP:true` (§5.2). Killing the VIP ends the mission. The editor wrote `"triggers": []`. Spawn triggers work here (Test G: Desert Spear with 2 ambushes). The VIP may come to you. The generator calls in a wave the first time the VIP is damaged (event `24/48` on his id) ✅: the message showed and the wave came (Hollow Spear 9101, 2026-12-06).
 
 **`op_hostage`** ✅ (user playtest, `Operation_thunder_tempest_rescue.json`): change both game-mode fields to `op_hostage` and place one or more `bHostage` characters (§5.2). There is no rescue-zone object: the player interacts with the hostage to **pick them up**, carries them **back to the player start point**, and the mission is accomplished. The editor also wrote `"triggers": []`. Not yet known: whether every enemy must also die (apparently not), what happens if a hostage dies, and whether several hostages all have to be brought back.
+
+**`mission`** (editor: "Mission — Complete the objectives to win", `STR_MODE_MISSION`) ✅: the mode has **no goal of its own**. The match ends only when a trigger runs action `9` (§4.2): `result:1` wins, `result:3` loses. Objectives are added with `15/27` and completed with `15/28`, and they show in the HUD. A mission is therefore defined entirely by its triggers, so it can be any kind of mission. Only 4 stock ops use it, all format B and all hand-scripted:
+- `op_tutorial`: a chain of 4 objectives (use the weapon crate, kill 13, reach the heli, fly it to the evac zone). Win: the heli collides with the evac zone (`24/58`). Loss: the heli is destroyed (`24/50`).
+- `op_power_outage`: repair the target (interact, then `24/77`) → var `power` → doors open → a zombie wave from `21` spawns → kill 6 (kill counter) → evac zone, with `numEvacsRemaining` set to the player count → win when it reaches 0.
+- `op_demon_slayer`: `bDisableSpawn` with a heli intro (events 7 and `24/123`, then `15/30` + `44`). The HQ interactable plays a cinematic briefing. Shooting the barrel starts a boss whose event-5 tick spawns minions. When team 1 is empty, the player reports to HQ, and a cinematic step's `triggerId` runs the manual `trigger_win`.
+- `op_infestor_training`: elevator → use the radio → kill `{game.difficulty * 50}` infestors (the quota scales with difficulty) → win. Losses: an ally dies (`24/50 team:0` with the condition `{objects.{event.id}.type} == 4`), or the player enters a fail zone.
+
+The DS3 campaign does **not** use this mode (§8.1). **The generator never emits `mission`** (decision 2026-12-07, PLAN.md M2): it is too open-ended to generate well, so players who want a scripted mission make it by hand in the editor. Still unknown ❓: what happens in a `mission` with no ending trigger when the time limit runs out, or when every player dies with respawns off (see OPEN_QUESTIONS.md).
 | `musicId` | string | `music_game_operation`, `music_game_battlezone`, `music_game_battlezone_2`, `music_game_3`, `music_game_campaign`, `music_game_round`, `music_game_start_2`, `music_game_survival_boss` |
 | `packId` | string? | `pack1`, `pack2`, `campaign`, `premium` (stock only) |
 | `settings` | object | See §1.2 |
@@ -118,7 +126,7 @@ The same structure appears in three places:
 | `triggers` | array | Ops only. See §4 |
 | `gameModeId` | string | Ops only. The same value as `data.gameModeID` |
 | `parachuteZone` | `{x,y,width,height}` | Workshop only |
-| `author`, `publishedFileID` | string | Workshop only |
+| `author`, `publishedFileID` | string | Workshop only: the uploader and the item's own Workshop id. Workshop **ops** carry them in `data.map` too. An op built on someone else's map must drop them, or it would claim their item 🟡 (§7.1) |
 
 ### 2.2 Coordinates ✅
 
@@ -557,6 +565,22 @@ The categories below come from the order of the bundle's weapon table plus displ
 - **Validation:** "You need to add at least 1 enemy / hostage / enemy bomb / enemy VIP for this Operation", depending on the `op_*` mode.
 - **Help link:** `https://deadswitchcombat.com/editor`.
 
+### 7.1 Workshop items and other user files ✅
+
+Workshop exists only in the **Steam version** (app id `3408170`). The standalone build from itch.io (https://wilkingames.itch.io/deadswitch-combat, Windows and Linux) has no Workshop folder. Steam's usual `steamapps/workshop/content/3408170` folder does **not** exist. The game syncs subscribed items itself, through greenworks `ugcSynchronizeItems` (the bundle holds a `\Workshop` path), into **`GAME\Workshop\*.json`**:
+- Sync needs Steam Cloud ("You must enable Steam Cloud to access the Workshop"). Items show up only after the game has run under Steam.
+- Deleting an item in game removes the local copy ("You can download it again later").
+- File names are whatever the uploader saved, for example `428843b8.json` or `ad5cf9a6_Warehouse Resistance.json`. Read the envelope, not the name.
+- **Maps** are `{"type":"map","data":{<map>}}` with `author` and `publishedFileID`, the same structure as a stock map (§2). Examples: "farm" (5000×2000, visible textured shapes and crates) and "Holdout" (7000×3500).
+- **Ops** are format-B envelopes without `gameVersion`/`date` (§1.1). They include full maps, and some are re-uploads of a stock map with the original op's characters and triggers still inside.
+
+Other places checked (2026-12-07):
+- `GAME\SavesDir` holds only `steam_autocloud.vdf`.
+- The NW.js profile `%LOCALAPPDATA%\Deadswitch Combat (64-bit)` keeps stats and settings in Local Storage, with no editor maps.
+- The editor's **Save File…** writes wherever the player picks (the user's go to Downloads).
+
+**Using these maps in the generator** (in-memory probe, 40 seeds × every mission, nothing written): the core already accepts any map. Holdout gave 40/40 valid ops. farm gave 18/40, since it is too small for a VIP, bomb targets or a carry-back hostage. Maps taken from ops keep that op's characters, animals and triggers, and one (Claustrophobia) has duplicate object ids and triggers that reference a missing `player`, so it failed every time. What real support needs is listed in PLAN.md ("Custom and Workshop maps").
+
 ---
 
 ## 8. Legacy format A (reference only)
@@ -575,3 +599,15 @@ Use this format for scenario ideas only, and never emit it.
 - Campaigns chain ops with `nextId` and `requiredId`.
 - `bFailIfKilled` on an ally creates an escort fail condition.
 - Positions are `[x,y]` arrays in a positive-only space that is **not** the modern centred space. They cannot be reused.
+
+### 8.1 The DS3 campaign ✅
+
+The menu's "DS3 Campaign" (`STR_CAMPAIGN`) is `op_custom_campaign_00` to `_19` (`packId:"campaign"`). **None of it uses `mission` mode.** These are legacy ops on the built-in modes: 13 `op_elimination`, 3 `op_hostage` (02, 03, 12) and 4 `op_bomb` (11, 16, 18, 19).
+- **Chain:** `nextId` → the next op, and `requiredId` → the previous one. `requiredLevel:1`, `rewards:[]`, `music_game_round`, `timeLimit:5`, no respawns, dropped weapons on. Some are night (`filterType:"night"`).
+- **Story:** positional **`info` cards** in `data.objects`: `{"type":"info","messageData":{"message","icon","atlas":"atlas_cards","size","bRemove"},"position"}`, 3–11 per op. They pop up as the player passes, with no triggers. The icons are speaker portraits (`wilkin`, `hero_moussa`, `hero_peacekeeper`, `hero_eric`, `hero_aetic`, …).
+- **Named heroes:** characters with no `preset` but a `heroId` (such as `HERO_MOUSSA`), `style`, `health` and `ai{patrolPoints,bStayPatrol,bCamp,bCampUntilLOS,bCanInvestigate}`. 17 are `team:0` allies, and `bFailIfKilled:true` (11 times) makes them escorts. 9 are `team:2`, a third party.
+- **Spawners:** `{"type":"spawner","spawnerId":"SPAWNER_ZOMBIE|SPAWNER_INFESTOR|SPAWNER_JUGGERNAUT|SPAWNER_RUS|SPAWNER_GIGN","team"}`, on teams 0, 1 and 2 (ops 04, 16, 19).
+- **Hostage ops** set `numHostages`, `rescueZone:[x,y]` and `bSpawnHostageHeli:false` in `gameData.settings`.
+- **Pickups:** `droppedWeapon`, `crate_ammo`, `crate_item`, `crate_perk`, `crate_killstreak` and `crate_bomb` objects.
+
+Modern equivalents, for campaign-style generated ops: a sensor zone with a `25/3` message for an `info` card (whether `icon` takes the `atlas_cards` portraits is ❓); action `42` cinematics with `dialog.icon` for conversations; and, for escorts, a `24/50` loss trigger (proven in `op_infestor_training`) or `bFailIfKilled` (unproven in format B ❓). No format-B op uses `nextId`, so a generated "campaign" would be separate files ❓.

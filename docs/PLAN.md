@@ -68,7 +68,7 @@ The game path is configurable through the `DSC_GAME_DIR` environment variable, d
 7. **Validate.** Check every invariant. Fail loudly with the seed.
 8. **Emit.**
    - envelope with `gameVersion` and `date`
-   - `type:"operation"`, `gameModeID:"mission"`
+   - `type:"operation"`, with a built-in `gameModeID` (`op_elimination`, `op_hostage`, `op_assassination`, `op_bomb`), never `mission` (see M2)
    - the seed and parameters recorded in `description`
 
 ## Milestones
@@ -93,7 +93,7 @@ The original M1 sketch:
 - Place the player spawn, 8–15 enemies (`team:1`, `bBot`, faction kits), 2–4 pickups and 1 weapon crate.
 - Use `gameModeID:"op_elimination"`, which the game ends by itself once every enemy is dead. **M1 needs no triggers.** The user's `Battleship_test.json` export is the reference.
 - Enemy kits copy the editor's presets (generic, VIP, Juggernaut, Alpha Juggernaut, zombie; see FORMAT.md §5.2), plus turrets and drones.
-- Triggers (start message, kill counter) come in M2 with the `mission` mode templates.
+- Triggers came in M2, as additions to the built-in modes (reinforcements, ambushes, VIP backup), not as `mission` mode templates.
 - **Done when:** a generated op loads in the editor and plays to a win. (Golden-file tests against stock ops were dropped: tests may not read the game folder, and the user's exports can't be committed. Generated output is compared to the export's structure by hand instead.)
 
 ### M2: Mission templates and modifiers (in progress)
@@ -125,6 +125,8 @@ The original M2 sketch:
 - Difficulty expressions (`{game.difficulty}`) on health, count and quota.
 - Every stock map gets a suitability profile: size, indoor ratio, verticality.
 
+**Decision (2026-12-07): no `mission` mode.** The editor's "Mission" has no goal of its own: every win, loss and objective is a trigger (FORMAT.md §1.1). That's too many variables to generate well. The generator sticks to the four built-in modes, and the sketch's VIP Escort, Intel + Exfil, Defend and Survival are dropped. Players who want a scripted mission build it in the editor and load it themselves.
+
 ### M3: Desktop app ✅
 Done (2026-12-07). First a local web page (`npm run web`), then turned into an Electron app like the Hammerwatch generators (electron-vite + electron-builder).
 - **Why not one HTML file:** the generator needs the stock maps, and those are the developer's content, so they can't be committed or baked into a page in a public repo. The app reads them from the player's own install at start-up (`app/main/game.ts`: `DSC_GAME_DIR`, then the usual Steam folders and every library in `libraryfolders.vdf`, else the **Game folder…** dialog; remembered in userData `settings.json`). The packaged app holds only `dist/` (checked with `asar list`). A game update needs no rescan, except that the item-id list is built in (`items.generated.ts`); the header shows when it's from an older game version.
@@ -133,6 +135,29 @@ Done (2026-12-07). First a local web page (`npm run web`), then turned into an E
 - Preview: the CLI's SVG inline, centred on the player's start, with zoom (fit, 100%, 200%) and a legend. Saves: the op `.json` and the preview `.svg` through Save As (last folder remembered, default Downloads), then **Show in folder**. Options are remembered in localStorage.
 - `app/renderer/tsconfig.json` type-checks the window code with DOM types (part of `npm run typecheck`). Checked by driving the built and the packaged app over the DevTools protocol: it finds the install, generates, has no Node in the window, and refuses unknown map ids; the CLI command reproduces the same op. `tests/game.test.ts` covers the folder reader on a fake install.
 - Not done (ideas): per-layer toggles in the preview, "re-roll part" buttons.
+
+### Custom and Workshop maps (planned, researched 2026-12-07)
+Generate ops on maps the player didn't get with the game: Workshop maps the game syncs into `GAME\Workshop\*.json` (FORMAT.md §7.1), and map files the player saved from the editor. The core already takes any `DscMap`. An in-memory probe (40 seeds × every mission, validated) gave:
+
+| File | Reachable share | Result |
+|---|---|---|
+| Holdout (Workshop map) | 0.24 | 40/40 valid, 4–10 enemies |
+| farm (Workshop map) | 0.43 | 18/40: too small for a VIP, bomb targets or a carry-back hostage; elimination sometimes placed 0 enemies |
+| Warehouse Resistance (Workshop op's map) | 1.00 | 40/40 valid, but the op's own 7 characters stayed in |
+| Chicken Slaughter (Workshop op's map) | 0.94 | 40/40 valid, but its 25 animals and 3 triggers stayed in |
+| Claustrophobia (Workshop op's map) | 0.95 | 0/40: duplicate object ids in the source, and triggers that reference a missing `player` |
+
+**Decisions (2026-12-07):**
+- **Workshop maps join the map rotation** (the map list and Random) when the player has the Steam version, since only that version syncs Workshop items into `GAME\Workshop`. The standalone build from itch.io (https://wilkingames.itch.io/deadswitch-combat, Windows and Linux) has no Workshop, so it gets the stock maps only. When `GAME\Workshop` is missing or empty, the tool shows no Workshop maps and no error.
+- **Anyone can make new maps:** a map saved from the editor or published to the Workshop works with the generator, with no work from us per map.
+
+What it needs:
+- **Read:** `GAME\Workshop` in `app/main/game.ts` and `scripts/scan-game.mjs` only (CLAUDE.md), plus an "Open map file…" button / `--map-file` for any other file.
+- **Normalise:** accept `type:"map"` and the `data.map` of an op. Drop its characters, animals, triggers and `gameModeId`, and re-id duplicates.
+- **Drop `author` and `publishedFileID`.** `generateOperation` clones the map as is, so they would reach the op (OPEN_QUESTIONS.md 23).
+- **Fail cleanly** when nothing fits (elimination with 0 enemies is invalid today). Random keeps the `reachableShare` ≥ 0.5 gate, which today would leave **both** Workshop maps out of the rotation (farm 0.43, Holdout 0.24). Look at Holdout's preview first: 0.24 may just be the cautious movement guesses. They can still be picked by name.
+- **Find itch.io installs:** `findGameInstall` only looks in Steam libraries, so an itch.io player uses the **Game folder…** dialog (or `DSC_GAME_DIR`).
+- **Content:** never copy Workshop files into the repo, like `data/`. The op embeds the whole map, so it plays without the map subscribed. Credit the map's author when publishing it.
 
 ### M4: Stitched maps
 - Chunk catalog (art strip, edge heights, contents), assembled within the same map family.

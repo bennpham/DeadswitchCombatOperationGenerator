@@ -34,6 +34,8 @@ Each mission type is a template module that emits **objects + triggers + objecti
 | **Raid (multi-stage)** | Complete 2–3 chained objectives | Depends on the stages | Composed of the templates above: objective 1 complete → add objective 2, and so on |
 | **Recon / Stealth** | Reach N waypoints without raising the alarm | Alarm raised (optional), or reinforcements arrive instead of a loss | Collide triggers on sensor zones. "Alarm" is a var set by `24/48` on any enemy, which triggers reinforcements |
 
+**Decided against (2026-12-07):** the scripted rows (escort, intel, data download, defend, survival, raid, recon) would need `gameModeID:"mission"`, where every win and loss is a trigger (FORMAT.md §1.1). That's too many variables, so the generator only makes Elimination, Hostage Rescue, VIP Assassination and Sabotage on the built-in modes. Players hand-build scripted missions in the editor. The table is kept for reference.
+
 ## 3. Modifiers
 
 - **Night:** dark `ambientColor` plus `bAllowNightVision`. Enemies with lights?
