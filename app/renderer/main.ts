@@ -10,7 +10,8 @@ import { type GenerateResult, generateOperation } from "../../src/generate";
 import { MAX_AMBUSHES } from "../../src/ops/ambushes";
 import { OPTION_CHOICES, OPTION_DEFAULTS, type OptionKey, type OptionValues, cliCommand, mapForSeed, parseOptions } from "../../src/options";
 import { renderSvg } from "../../src/preview/svg";
-import { validateOperation } from "../../src/validate";
+import { removeTrigger } from "../../src/triggers/edit";
+import { triggerWarnings, validateOperation } from "../../src/validate";
 import type { GameInfo, MapEntry, RendererApi } from "../shared/ipc";
 import { renderAdvanced } from "./advanced";
 
@@ -269,7 +270,8 @@ function applyEdit(change: (r: GenerateResult) => GenerateResult, what: string):
   }
   undoStack.push(last.result);
   display(next, last.options, true);
-  setStatus(`${what}.`, "ok");
+  const warnings = triggerWarnings(next.envelope);
+  setStatus(warnings.length ? `${what}. Not yet proven in game (playtest it):\n  ${warnings.join("\n  ")}` : `${what}.`, "ok");
 }
 
 function undo(): void {
@@ -288,6 +290,7 @@ function drawAdvanced(): void {
     unit: (ref, patch, what) => applyEdit((r) => editUnit(r, ref, patch), what),
     remove: (ref, what) => applyEdit((r) => removeUnit(r, ref), what),
     duplicate: (ref, what) => applyEdit((r) => duplicateUnit(r, ref), what),
+    removeTrigger: (id, what) => applyEdit((r) => removeTrigger(r, id), what),
     locate: (p) => {
       if (last) centerOn(last.result.envelope.data.map.bounds, p);
     },

@@ -30,6 +30,7 @@ import { type EnemyRole, ENEMY_SKILL, type UnitContext, enemyBoss, enemyFields, 
 import { describeLoadout } from "./ops/loadout";
 import { type Trigger, isSpawnAction } from "./ops/triggers";
 import { STAGGER_MS } from "./ops/waves";
+import { type TriggerView, triggerViews } from "./triggers/view";
 
 // --- Choices -------------------------------------------------------------------
 
@@ -213,6 +214,8 @@ export interface GroupView {
 export interface AdvancedView {
   player: Loadout;
   groups: GroupView[];
+  /** Every trigger in plain words (the Triggers section). */
+  triggers: TriggerView[];
 }
 
 export function advancedView(result: GenerateResult): AdvancedView {
@@ -246,7 +249,7 @@ export function advancedView(result: GenerateResult): AdvancedView {
     groups.push({ id: `trigger:${t.id}`, title: WAVE_TITLES[kind](n), note: waveNote(kind, t), units });
   }
   if (allies.length) groups.push({ id: "allies", title: "Allies", units: allies });
-  return { player: structuredClone(player.loadout), groups };
+  return { player: structuredClone(player.loadout), groups, triggers: triggerViews(result) };
 }
 
 type WaveKind = "ambush" | "hostage" | "bomb" | "vip" | "other";
@@ -557,7 +560,7 @@ function factionFor(r: GenerateResult, kind: EnemyFaction["kind"]): EnemyFaction
 }
 
 /** Deterministic randomness for an edit: the seed and how many edits came before. */
-function editContext(r: GenerateResult): UnitContext {
+export function editContext(r: GenerateResult): UnitContext {
   return { rng: new Rng(r.summary.seed).fork(`edit-${r.summary.edits ?? 0}`), difficulty: r.summary.difficulty };
 }
 
@@ -748,7 +751,7 @@ function tally(units: Record<string, unknown>[], factionId: string): string {
 
 // --- Helpers -------------------------------------------------------------------
 
-function cloneResult(r: GenerateResult): GenerateResult {
+export function cloneResult(r: GenerateResult): GenerateResult {
   // The map analysis is never changed by an edit, so it is shared.
   return {
     ...r,
@@ -759,12 +762,12 @@ function cloneResult(r: GenerateResult): GenerateResult {
   };
 }
 
-function finish(r: GenerateResult): GenerateResult {
+export function finish(r: GenerateResult): GenerateResult {
   r.summary = { ...recountSummary(r), edits: (r.summary.edits ?? 0) + 1 };
   return r;
 }
 
-function triggers(r: GenerateResult): Trigger[] {
+export function triggers(r: GenerateResult): Trigger[] {
   return (r.envelope.data.map.triggers ?? []) as Trigger[];
 }
 
@@ -787,7 +790,7 @@ function locate(r: GenerateResult, ref: UnitRef): Record<string, unknown> & { po
 }
 
 /** Remove a trigger and everything that links to it (its sensor zone, an objective's link). */
-function dropTrigger(r: GenerateResult, id: string): void {
+export function dropTrigger(r: GenerateResult, id: string): void {
   const map = r.envelope.data.map;
   map.triggers = triggers(r).filter((t) => t.id !== id);
   map.objects = map.objects.filter((o) => !(o.isSensor === true && o.playerCollideTriggerId === id));
@@ -797,12 +800,12 @@ function dropTrigger(r: GenerateResult, id: string): void {
 }
 
 /** Keep only the spawn points a trigger still spawns at (the preview draws them). */
-function pruneSpawnPoints(r: GenerateResult): void {
+export function pruneSpawnPoints(r: GenerateResult): void {
   const used = triggers(r).flatMap((t) => t.actions.filter(isSpawnAction).map((a) => (a.gameEvent as unknown as MapObject).position));
   r.spawnPoints = r.spawnPoints.filter((sp) => used.some((u) => samePoint(u, sp)));
 }
 
-function samePoint(a: Vec2 | undefined, b: Vec2 | undefined): boolean {
+export function samePoint(a: Vec2 | undefined, b: Vec2 | undefined): boolean {
   return !!a && !!b && a.x === b.x && a.y === b.y;
 }
 

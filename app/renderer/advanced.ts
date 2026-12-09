@@ -18,12 +18,14 @@ import {
   type UnitView,
   WEAPON_GROUPS,
 } from "../../src/edit";
+import { triggerSection } from "./triggers";
 
 export interface AdvancedHandlers {
   player(patch: PlayerPatch): void;
   unit(ref: UnitRef, patch: UnitPatch, what: string): void;
   remove(ref: UnitRef, what: string): void;
   duplicate(ref: UnitRef, what: string): void;
+  removeTrigger(id: string, what: string): void;
   /** Scroll the preview to a map point. */
   locate(p: Vec2): void;
 }
@@ -63,7 +65,7 @@ export function renderAdvanced(root: HTMLElement, view: AdvancedView | null, h: 
     el(
       "p",
       { class: "hint adv-intro" },
-      "Hand-edit what was rolled. Edits change this op only: Save writes them, Generate starts over. ⧉ duplicates a unit next to itself, ✕ removes it.",
+      "Hand-edit what was rolled. Edits change this op only: Save writes them, Generate starts over. ⧉ duplicates a unit next to itself, ✕ removes it. Triggers (at the bottom) are the op's scripting: what happens when.",
     ),
     playerSection(view.player, h),
     ...view.groups.map((g) => {
@@ -73,6 +75,7 @@ export function renderAdvanced(root: HTMLElement, view: AdvancedView | null, h: 
       ]);
       return section;
     }),
+    triggerSection(view.triggers, h),
   );
 }
 
@@ -205,7 +208,7 @@ function slotChoices(u: UnitView, slot: number): Choice[] {
   return [...WEAPON_GROUPS];
 }
 
-function group(id: string, title: string, children: HTMLElement[]): HTMLElement {
+export function group(id: string, title: string, children: HTMLElement[]): HTMLElement {
   const d = el("details", { class: "section adv-group" }) as HTMLDetailsElement;
   d.open = !closedGroups.has(id);
   d.addEventListener("toggle", () => (d.open ? closedGroups.delete(id) : closedGroups.add(id)));
@@ -213,7 +216,7 @@ function group(id: string, title: string, children: HTMLElement[]): HTMLElement 
   return d;
 }
 
-function row(label: string, control: HTMLElement): HTMLElement {
+export function row(label: string, control: HTMLElement): HTMLElement {
   return el("div", { class: "row" }, el("label", {}, label), control);
 }
 
@@ -253,7 +256,7 @@ function refKey(ref: UnitRef): string {
   return ref.at === "object" ? `o:${ref.id}` : `s:${ref.triggerId}:${ref.index}`;
 }
 
-function el(tag: string, attrs: Record<string, string>, ...children: (Node | string)[]): HTMLElement {
+export function el(tag: string, attrs: Record<string, string>, ...children: (Node | string)[]): HTMLElement {
   const e = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
   e.append(...children);
