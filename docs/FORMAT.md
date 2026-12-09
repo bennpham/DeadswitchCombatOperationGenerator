@@ -305,6 +305,7 @@ The numbers are the game's `GameEvent` enum. Their names are not in the files; t
 | eventId | type | Extra keys | Meaning | Conf. |
 |---|---|---|---|---|
 | null | | | Manual trigger: runs only when referenced | ✅ |
+| 3 | | | Unknown. A community map (slot machine, 2026-12-09) uses `{eventId:3,slotCheck:true}` as both an event and an action to chain triggers; no stock op does, so it probably never fires. Use action 41 to run a trigger | ❓ |
 | 4 | | | Init, before start. Sets vars and weather | ✅ |
 | 5 | | | Periodic tick (~1 s). Gate it with conditions | 🟡 |
 | 7 | | | Game started, before players spawn (used for `bDisableSpawn` intros) | 🟡 |
@@ -346,6 +347,7 @@ The numbers are the game's `GameEvent` enum. Their names are not in the files; t
 | 24 | 130 | `id`, `key` | Character voice line | ✅ |
 | 25 | 1 | `id`, `playerId?`, `cameraZoom` | Camera follows an object | ✅ |
 | **25** | 3 | `message` or `messageConfig{id}`, `icon`, `playerId?` | **On-screen message.** BBCode such as `[color=yellow]..[/color]` and `[b]` works | ✅ |
+| 25 | 4 | `message`, `bbCode` | A message, maybe to the chat. Only in a community map (slot machine, 2026-12-09), whose author says the results show in chat | ❓ |
 | 25 | 5 | `playerId`, `id` | Put a player into a vehicle | 🟡 |
 | 25 | 8 / 9 | `value` / none | Camera zoom / reset camera | ✅ |
 | 25 | 10 | `key`, `rate`, `volume` | Play a UI sound | ✅ |
@@ -378,12 +380,14 @@ Any string value can contain `{...}` expressions, which can be nested and suppor
 - `{objects.evac_zone.x - 60}`, `{objects.heli.position}`, `{objects.{event.id}.type}`
 - `{event.id}`, `{event.playerId}`, `{event.pawnId}`, `{event.position.x || 0}`
 - `{players.{event.pawnId}.name}`
-- `{randomInt:3000,5000}`
+- `{randomInt:3000,5000}`: a whole number in the range, rolled each time the string is read. A community map rolls slot-machine reels with `{randomInt:1,6}` into vars (action 45), then compares them
 - `{{getByProperty:structureId,{object.id}}.length}`
 
 Expressions can be embedded in text, for example `"Kill {game.difficulty * 50} Infestors"`. Stock ops scale `health`, `botSkill`, `maxProgress` and `uses` by difficulty this way.
 
 ### 4.4 Proven patterns (copy these)
+
+The app's trigger builder (PLAN.md, M6) builds these from recipes. It offers ✅ enums freely and 🟡 ones with an "unverified" mark, and never ❓ ones. A recipe built only from ✅ enums can still be new as a whole; each recipe has a probe op (`scripts/probe-triggers.ts`) to playtest.
 
 **Kill counter (Elimination)**, from `op_power_outage`:
 ```

@@ -28,5 +28,9 @@ A random operation (co-op mission) generator for Deadswitch Combat, a 2D side-sc
 - **Teams:** enemies are `team:1` with `bBot:true`; players and allies are `team:0`. `player.position` must equal `map.teamSpawns[0]`.
 - **Placement:** everything goes through `Placer` onto a *reachable* floor, at the offset from `src/catalog/offsets.ts`. The validator checks this.
 - **IDs:** only emit weapon and item IDs that are in the catalog (`isKnownItem`).
-- **Triggers** (M2+): build them through typed builders in `src/ops/triggers.ts`. Never use raw `eventId` numbers in templates. Trigger enums marked ❓ in FORMAT.md must not be used until they are verified.
+- **Triggers** (M2+): build them through typed builders in `src/ops/triggers.ts`, whose numbers come from the catalogue in `src/triggers/catalog.ts` (M6). Never use raw `eventId` numbers in templates or recipes.
+  - The generator's own templates use only ✅ enums.
+  - The app's trigger builder (Advanced tab: recipes, scripted missions, free-form editor) may also use 🟡 enums, marked "unverified" in the UI and reported by `triggerWarnings` (src/validate.ts).
+  - Enums marked ❓ in FORMAT.md are never emitted, by anything, until they are verified. The validator rejects them.
+  - `gameModeID:"mission"` comes only from the trigger builder (the user converts an op by hand); the generator never rolls it. A mission op must have a win path.
 - **Gate:** `npm run typecheck && npm test` must pass, including the invariants listed in docs/PLAN.md under Verification.
