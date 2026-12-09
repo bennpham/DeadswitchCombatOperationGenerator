@@ -5,8 +5,8 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { ROOT, loadMap } from "../cli/data";
-import { GAME_VERSION } from "../src/catalog/items.generated";
+import { ROOT } from "../cli/data";
+import { probeMap } from "./probe-map";
 import { type GenerateParams, type GenerateResult, generateOperation } from "../src/generate";
 import { addAction, addTrigger, editTrigger } from "../src/triggers/edit";
 import { convertToMission } from "../src/triggers/mission";
@@ -19,7 +19,8 @@ import { triggerWarnings, validateOperation } from "../src/validate";
 const mapId = process.argv[2] ?? "map_warehouse";
 const outDir = path.join(ROOT, "out", "probes");
 fs.mkdirSync(outDir, { recursive: true });
-const common = { map: loadMap(mapId), seed: 4242, date: new Date().toISOString(), gameVersion: GAME_VERSION, side: "left" } as const;
+const { map, gameVersion } = await probeMap(mapId);
+const common = { map, seed: 4242, date: new Date().toISOString(), gameVersion, side: "left" } as const;
 
 /** A point `dx` px ahead of the player start (toward the enemy side), for recipes that should be met early. */
 const ahead = (r: GenerateResult, dx: number) => {

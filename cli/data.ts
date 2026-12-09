@@ -8,7 +8,7 @@ import type { DscMap } from "../src/core/types";
 import { reachableShare } from "../src/generate";
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const MAPS_DIR = path.join(ROOT, "data", "maps");
+export const MAPS_DIR = path.join(ROOT, "data", "maps");
 
 export interface MapIndexEntry {
   id: string;

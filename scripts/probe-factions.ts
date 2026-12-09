@@ -5,9 +5,9 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { ROOT, loadMap } from "../cli/data";
+import { ROOT } from "../cli/data";
 import { ZOMBIE_TYPES, zombie } from "../src/catalog/creatures";
-import { GAME_VERSION } from "../src/catalog/items.generated";
+import { probeMap } from "./probe-map";
 import { summaryLines } from "../src/describe";
 import { type GenerateParams, type GenerateResult, generateOperation } from "../src/generate";
 import { validateOperation } from "../src/validate";
@@ -15,7 +15,8 @@ import { validateOperation } from "../src/validate";
 const mapId = process.argv[2] ?? "map_warehouse";
 const outDir = path.join(ROOT, "out", "probes");
 fs.mkdirSync(outDir, { recursive: true });
-const common = { map: loadMap(mapId), seed: 4242, date: new Date().toISOString(), gameVersion: GAME_VERSION, side: "left" } as const;
+const { map, gameVersion } = await probeMap(mapId);
+const common = { map, seed: 4242, date: new Date().toISOString(), gameVersion, side: "left" } as const;
 
 /** Every zombie type once, each named after its type so you can tell them apart in game. */
 function oneOfEachZombie(r: GenerateResult): void {
