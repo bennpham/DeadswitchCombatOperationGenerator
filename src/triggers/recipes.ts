@@ -221,7 +221,7 @@ const interactSwitch: Recipe = {
       label,
     );
     own(ctx, box.id, triggerId);
-    const actions: TriggerAction[] = [Act.message(String(values.message))];
+    const actions: TriggerAction[] = [Act.switchOff(box.id), Act.message(String(values.message))];
     if (values.effect === "door") {
       const doors = r.envelope.data.map.objects
         .filter((o) => o.type === "door")
@@ -374,7 +374,8 @@ const randomEvent: Recipe = {
     // Roll into a var; each outcome is a one-shot trigger on the var taking its number (event 45),
     // so no condition operators are needed.
     const roll = `${triggerId}_roll`;
-    ctx.triggers.push(manualTrigger(triggerId, [Act.message(String(values.message)), Act.setVar(roll, `{randomInt:1,${outcomes.length}}`, 1000)], { once: true }));
+    const off = values.by === "zone" ? [] : [Act.switchOff(ctx.objects.find((o) => o.interactTriggerId === triggerId)!.id)];
+    ctx.triggers.push(manualTrigger(triggerId, [...off, Act.message(String(values.message)), Act.setVar(roll, `{randomInt:1,${outcomes.length}}`, 1000)], { once: true }));
     outcomes.forEach((outcome, i) => {
       const actions: TriggerAction[] = [Act.message(OUTCOME_MESSAGE[outcome])];
       if (outcome === "ambush") {

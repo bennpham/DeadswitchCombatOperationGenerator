@@ -9,8 +9,8 @@ import { addAt } from "../ops/context";
 import { addFloorZone } from "../ops/waves";
 import { cloneResult, finish, triggers } from "../edit";
 import type { GenerateResult } from "../generate";
-import type { Trigger } from "../ops/triggers";
-import { LINKS, type LinkKey, type LinkSpec, findEvent } from "./catalog";
+import { Act, type Trigger, type TriggerAction } from "../ops/triggers";
+import { LINKS, type LinkKey, type LinkSpec, findAction, findEvent } from "./catalog";
 import { PICK_RANGE, buildContextFor, routeSpot } from "./recipes";
 import { objectName } from "./view";
 
@@ -51,19 +51,27 @@ function link(r: GenerateResult, objectId: string, key: LinkKey, triggerId: stri
     for (const [k, v] of Object.entries(INTERACT_DEFAULTS)) if (o[k] === undefined) o[k] = v;
   }
   o[key] = triggerId;
-  if (key === "interactTriggerId") syncUses(o, t);
+  if (key === "interactTriggerId") syncSpent(o, t);
 }
 
 /**
- * A usable object linked to a trigger that runs once is used up after one use (`uses: 1`), so the
- * game shows it's spent: allies press buttons too (seen in game 2026-12-09), and a button that
- * looks usable but does nothing reads as broken. A trigger that runs every time leaves it unlimited.
+ * A usable object linked to a trigger that runs once is switched off by that trigger's first
+ * action (Set object properties: bInteractable false), so after it has done its job it no longer
+ * offers to be used. Allies press buttons too (seen in game 2026-12-09), and `uses: 1` alone left
+ * the box usable. The action shows in the trigger's list. A trigger that runs every time drops it.
  * Hostages keep their own pickup.
  */
-export function syncUses(o: MapObject, t: Trigger): void {
+export function syncSpent(o: MapObject, t: Trigger): void {
   if (o.bHostage === true || o.type === "character") return;
-  if (t.numExecutions === 1) o.uses = 1;
-  else delete o.uses;
+  const has = t.actions.some((a) => isSwitchOff(a, o.id));
+  if (t.numExecutions === 1 && !has) t.actions.unshift(Act.switchOff(o.id));
+  if (t.numExecutions !== 1 && has) t.actions = t.actions.filter((a) => !isSwitchOff(a, o.id));
+}
+
+/** The action that switches object `id` off (Act.switchOff). */
+export function isSwitchOff(a: TriggerAction, id: string): boolean {
+  const data = a.gameEvent.data as Record<string, unknown> | undefined;
+  return findAction(a.gameEvent)?.key === "setProperties" && a.gameEvent.id === id && data?.bInteractable === false && Object.keys(data).length === 1;
 }
 
 export type PlaceKind = "button" | "barrel" | "zone";
@@ -118,6 +126,8 @@ export function unlinkObject(result: GenerateResult, objectId: string, key: Link
   const o = objectIn(r, objectId);
   linkSpec(key);
   if (o[key] === undefined) throw new Error(`${objectName(o)} has no such link`);
+  const t = triggers(r).find((x) => x.id === o[key]);
+  if (t && key === "interactTriggerId") t.actions = t.actions.filter((a) => !isSwitchOff(a, o.id));
   delete o[key];
   if (key === "interactTriggerId" && o.bHostage !== true && o.type !== "character") for (const k of INTERACT_FIELDS) delete o[k];
   return finish(r);

@@ -80,6 +80,13 @@ export const Act = {
     const g = outcome === "win" ? { result: 1, condition: 5, winningTeam: 0 } : { result: 3, condition: 4, winningTeam: 1 };
     return { delay, gameEvent: { eventId: ACTIONS.endMatch.eventId, ...g, ...(text ? { conditionText: text } : {}) } };
   },
+  /**
+   * Make a usable object unusable (action 23, bInteractable false): a button whose trigger has done
+   * its one run. `uses: 1` alone doesn't stop a box being used again (seen in game 2026-12-09).
+   */
+  switchOff(objectId: string, delay = 0): TriggerAction {
+    return { delay, gameEvent: { eventId: ACTIONS.setProperties.eventId, id: objectId, data: { bInteractable: false } } };
+  },
   /** On-screen message to everyone. BBCode like [color=yellow]..[/color] works. */
   message(text: string, delay = 0): TriggerAction {
     return { delay, gameEvent: { eventId: ACTIONS.message.eventId, type: ACTIONS.message.type, message: text } };

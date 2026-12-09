@@ -155,7 +155,8 @@ describe("recipes", () => {
     expect(box).toMatchObject({ type: "obstacle", bInteractable: true, interactText: "Generator", interactTime: 3, uses: 1 });
     expect(after.placements.some((p) => p.id === box.id)).toBe(true);
     const t = triggersOf(after).find((x) => x.id === "recipe_switch_1")!;
-    expect(t.actions.filter((a) => a.gameEvent.eventId === 23).map((a) => a.gameEvent.query)).toEqual([{ frame: "light" }, { frame: "lightbulb" }]);
+    expect(t.actions[0]!.gameEvent).toEqual({ eventId: 23, id: box.id, data: { bInteractable: false } }); // spent once used
+    expect(t.actions.filter((a) => a.gameEvent.eventId === 23 && a.gameEvent.query).map((a) => a.gameEvent.query)).toEqual([{ frame: "light" }, { frame: "lightbulb" }]);
     const removed = removeTrigger(after, t.id);
     expect(removed.placements.some((p) => p.id === box.id)).toBe(false);
   });
@@ -200,7 +201,7 @@ describe("recipes", () => {
     const after = add(elim, "random_event", { by: "box", outcome1: "supplies", outcome2: "nothing", outcome3: "none" });
     valid(after);
     const main = triggersOf(after).find((t) => t.id === "recipe_random_event_1")!;
-    expect(main.actions[1]!.gameEvent).toEqual({ eventId: 45, id: "recipe_random_event_1_roll", value: "{randomInt:1,2}" });
+    expect(main.actions[2]!.gameEvent).toEqual({ eventId: 45, id: "recipe_random_event_1_roll", value: "{randomInt:1,2}" });
     const outcomes = triggersOf(after).filter((t) => t.id.startsWith("recipe_random_event_1_outcome"));
     expect(outcomes.map((t) => t.event.value)).toEqual([1, 2]);
     expect(outcomes[0]!.actions[1]!.gameEvent).toMatchObject({ eventId: 21, type: "crate", crateType: "ammo" });
@@ -618,21 +619,37 @@ describe("place and link", () => {
 });
 
 describe("one-use buttons", () => {
-  it("a button for a run-once trigger is used up after one use; every time makes it unlimited", () => {
+  const off = (r: GenerateResult, objectId: string) =>
+    triggersOf(r).find((t) => t.id === "custom_1")!.actions.filter((a) => a.gameEvent.eventId === 23 && a.gameEvent.id === objectId);
+
+  it("a button for a run-once trigger is switched off by it; every time keeps it on", () => {
     let r = addTrigger(gen({ seed: 2, mission: "hostage", faction: "militia" }), "manual"); // runs once
     r = placeLinked(r, "custom_1", "button", undefined, "Call supplies");
-    const button = () => r.envelope.data.map.objects.find((o) => o.interactTriggerId === "custom_1")!;
-    expect(button().uses).toBe(1);
+    r = addAction(r, "custom_1", "message", { message: "Supplies inbound" });
+    valid(r);
+    const button = r.envelope.data.map.objects.find((o) => o.interactTriggerId === "custom_1")!;
+    expect(off(r, button.id)).toEqual([{ delay: 0, gameEvent: { eventId: 23, id: button.id, data: { bInteractable: false } } }]);
+    expect(triggersOf(r).find((t) => t.id === "custom_1")!.actions[0]!.gameEvent.eventId).toBe(23);
     r = editTrigger(r, "custom_1", { once: false });
     valid(r);
-    expect(button().uses).toBeUndefined();
+    expect(off(r, button.id)).toEqual([]);
     r = editTrigger(r, "custom_1", { once: true });
-    expect(button().uses).toBe(1);
+    expect(off(r, button.id)).toHaveLength(1);
     // Linking an existing object does the same; unlinking takes it off.
     const crate = r.envelope.data.map.objects.find((o) => o.type === "crate" && o.bGodMode !== true && o.interactTriggerId === undefined)!;
     r = linkObject(r, crate.id, "interactTriggerId", "custom_1");
-    expect(r.envelope.data.map.objects.find((o) => o.id === crate.id)!.uses).toBe(1);
+    expect(off(r, crate.id)).toHaveLength(1);
     r = unlinkObject(r, crate.id, "interactTriggerId");
-    expect(r.envelope.data.map.objects.find((o) => o.id === crate.id)!.uses).toBeUndefined();
+    valid(r);
+    expect(off(r, crate.id)).toEqual([]);
+  });
+
+  it("the switch and random event recipes switch their box off when used", () => {
+    for (const [id, values] of [["switch", { effect: "none" }], ["random_event", { by: "box" }]] as const) {
+      const r = addRecipe(gen({ seed: 2, mission: "hostage", faction: "militia" }), id, values as Record<string, ParamValue>);
+      const box = r.envelope.data.map.objects.find((o) => o.frame === "box_small" && typeof o.interactTriggerId === "string" && o.interactTriggerId.startsWith(`recipe_${id}_`))!;
+      const t = triggersOf(r).find((x) => x.id === box.interactTriggerId)!;
+      expect(t.actions[0]!.gameEvent).toEqual({ eventId: 23, id: box.id, data: { bInteractable: false } });
+    }
   });
 });
