@@ -143,6 +143,8 @@ export interface GenerateSummary {
   handTriggers?: number;
   /** Converted by hand to a scripted `mission` (src/triggers/mission.ts): the mode it was rolled as. */
   scriptedFrom?: GameModeId;
+  /** A scripted mission's objective texts, in order. Absent = none. */
+  objectives?: string[];
 }
 
 export interface GenerateResult {

@@ -4,7 +4,7 @@
 import { cloneResult, dropTrigger, finish, pruneSpawnPoints, triggers } from "../edit";
 import type { GenerateResult } from "../generate";
 import { findAction } from "./catalog";
-import { STEP_PREFIX, unlinkStep } from "./steps";
+import { STEP_PREFIX, relinkSteps, stepsOf, unlinkStep } from "./steps";
 import { recipeGroup, triggerOrigin } from "./view";
 
 /** Fields that link an object to a trigger (FORMAT.md §3.5). */
@@ -51,4 +51,17 @@ function dropOne(r: GenerateResult, id: string): GenerateResult {
     });
   }
   return r;
+}
+
+/** Move an objective step one place earlier (-1) or later (+1) in the mission's chain. */
+export function moveStep(result: GenerateResult, stepId: string, by: -1 | 1): GenerateResult {
+  const r = cloneResult(result);
+  const order = stepsOf(triggers(r)).map((s) => s.id);
+  const i = order.indexOf(stepId);
+  if (i < 0) throw new Error(`No objective step "${stepId}"`);
+  const j = i + by;
+  if (j < 0 || j >= order.length) throw new Error(by < 0 ? "It's already the first objective" : "It's already the last objective");
+  [order[i], order[j]] = [order[j]!, order[i]!];
+  relinkSteps(triggers(r), order);
+  return finish(r);
 }

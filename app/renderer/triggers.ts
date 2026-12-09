@@ -4,6 +4,7 @@
 import type { GameModeId, Vec2 } from "../../src/core/types";
 import { CONFIDENCE_MARK, type Confidence } from "../../src/triggers/catalog";
 import { type ParamValue, RECIPES, type Recipe, type RecipeParam } from "../../src/triggers/recipes";
+import type { AdvancedView } from "../../src/edit";
 import type { TriggerView } from "../../src/triggers/view";
 import { type AdvancedHandlers, el, group, row, select } from "./advanced";
 
@@ -21,10 +22,12 @@ const openCards = new Set<string>();
 let recipeId = RECIPES[0]!.id;
 const recipeValues = new Map<string, Record<string, ParamValue>>();
 
-export function triggerSection(views: readonly TriggerView[], mode: GameModeId, picked: Vec2 | null, h: AdvancedHandlers): HTMLElement {
+export function triggerSection(view: AdvancedView, picked: Vec2 | null, h: AdvancedHandlers): HTMLElement {
+  const { triggers: views, mode } = view;
   const children: HTMLElement[] = [
     el("p", { class: "hint group-note" }, "What happens when. ✕ removes a trigger with its zone and the links to it."),
     modeLine(mode, h),
+    ...(mode === "mission" ? [objectiveList(view.steps, h)] : []),
     addBox(mode, picked, h),
   ];
   if (views.length === 0) children.push(el("p", { class: "hint group-note" }, "None."));
@@ -40,6 +43,47 @@ function modeLine(mode: GameModeId, h: AdvancedHandlers): HTMLElement {
   const convert = el("button", { type: "button", class: "icon", title: "Switch to the editor's Mission mode: the built-in goal no longer ends it, only triggers do. Starts with a win when every enemy is dead. Undo turns it back." }, "Make it a scripted mission") as HTMLButtonElement;
   convert.addEventListener("click", () => h.convertToMission());
   return el("p", { class: "hint group-note" }, `Game mode: ${mode} (the game's own goal). `, convert);
+}
+
+/** A scripted mission's objectives in order, to move or remove. */
+function objectiveList(steps: AdvancedView["steps"], h: AdvancedHandlers): HTMLElement {
+  if (steps.length === 0) {
+    return el("p", { class: "hint group-note" }, "No objectives yet: the mission is won when every enemy is dead. Add objectives with the Mission recipes below.");
+  }
+  const button = (label: string, title: string, enabled: boolean, run: () => void) => {
+    const b = el("button", { type: "button", class: "icon", title }, label) as HTMLButtonElement;
+    b.disabled = !enabled;
+    b.addEventListener("click", run);
+    return b;
+  };
+  return el(
+    "div",
+    { class: "recipe-box" },
+    el("p", { class: "trigger-label" }, "Objectives, in order (the last one wins):"),
+    el(
+      "ol",
+      { class: "trigger-list objectives" },
+      ...steps.map((s, i) =>
+        el(
+          "li",
+          {},
+          objectiveText(s, h),
+          button("↑", "Earlier", i > 0, () => h.moveStep(s.id, -1, `Moved "${s.text}" earlier`)),
+          button("↓", "Later", i < steps.length - 1, () => h.moveStep(s.id, 1, `Moved "${s.text}" later`)),
+          button("✕", "Remove this objective", true, () => h.removeTrigger(s.id, `Removed objective "${s.text}"`)),
+        ),
+      ),
+    ),
+  );
+}
+
+function objectiveText(s: AdvancedView["steps"][number], h: AdvancedHandlers): HTMLElement {
+  const text = el("span", { class: "objective-text", title: s.position ? "Show it on the preview" : "" }, s.text);
+  if (s.position) {
+    text.style.cursor = "pointer";
+    text.addEventListener("click", () => h.locate(s.position!));
+  }
+  return text;
 }
 
 /** Pick a recipe, fill in its few fields, add it (at the picked point, or wherever it fits). */

@@ -98,24 +98,41 @@ export function addStep(ctx: BuildContext, step: StepSpec): void {
 }
 
 /**
- * Take a step out of the chain (before its triggers are removed): the step before leads to the
- * one after (or wins), and if it was the first, the next one starts at match start instead.
+ * Chain the steps in this order: the first starts at match start, each one's completion starts
+ * the next, the last one's wins; each step's stage number and guards follow its place.
  */
-export function unlinkStep(triggers: Trigger[], groupId: string): void {
-  const steps = stepsOf(triggers);
-  const i = steps.findIndex((s) => s.id === groupId);
-  if (i < 0) return;
-  const removedDone = triggers.find((t) => t.id === `${groupId}_done`);
-  const prev = steps[i - 1];
-  const next = steps[i + 1];
-  if (prev) {
-    const prevDone = triggers.find((t) => t.id === `${prev.id}_done`);
-    if (prevDone && removedDone) prevDone.actions = structuredClone(removedDone.actions);
-  } else if (next) {
-    const nextStart = triggers.find((t) => t.id === `${next.id}_start`);
-    if (nextStart) {
-      nextStart.event = head(EVENTS.matchStart);
-      nextStart.numExecutions = 1;
+export function relinkSteps(triggers: Trigger[], order: readonly string[]): void {
+  const byId = new Map(triggers.map((t) => [t.id, t]));
+  order.forEach((id, i) => {
+    const stage = i + 1;
+    const start = byId.get(`${id}_start`)!;
+    if (i === 0) {
+      start.event = head(EVENTS.matchStart);
+    } else {
+      start.event = head(EVENTS.manual);
     }
-  }
+    start.numExecutions = 1;
+    for (const a of start.actions) if (findAction(a.gameEvent)?.key === "setVar" && a.gameEvent.id === STAGE_VAR) a.gameEvent.value = stage;
+    for (const t of triggers) {
+      if (recipeGroup(t.id) !== id) continue;
+      for (const c of t.conditions) if (c.target === `{vars.${STAGE_VAR}}`) c.value = stage;
+    }
+    const next = order[i + 1];
+    byId.get(`${id}_done`)!.actions = next ? [Act.message("[color=lime]Objective complete.[/color]"), Act.run(`${next}_start`, 1500)] : winActions();
+  });
+}
+
+/** Take a step out of the chain (before its triggers are removed): the rest close up around it. */
+export function unlinkStep(triggers: Trigger[], groupId: string): void {
+  const order = stepsOf(triggers).map((s) => s.id);
+  if (!order.includes(groupId)) return;
+  relinkSteps(triggers, order.filter((id) => id !== groupId));
+}
+
+/** The steps in order with their objective text and waypoint, for the app's objective list and the preview. */
+export function stepViews(triggers: readonly Trigger[]): { id: string; stage: number; text: string; targetId?: string }[] {
+  return stepsOf(triggers).map((s) => {
+    const add = triggers.find((t) => t.id === `${s.id}_start`)?.actions.find((a) => findAction(a.gameEvent)?.key === "addObjective")?.gameEvent;
+    return { ...s, text: String(add?.text ?? s.id), ...(typeof add?.targetId === "string" ? { targetId: add.targetId } : {}) };
+  });
 }

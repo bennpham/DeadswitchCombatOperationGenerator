@@ -11,7 +11,7 @@ import { MAX_AMBUSHES } from "../../src/ops/ambushes";
 import { OPTION_CHOICES, OPTION_DEFAULTS, type OptionKey, type OptionValues, cliCommand, mapForSeed, parseOptions } from "../../src/options";
 import { renderSvg } from "../../src/preview/svg";
 import { nearestReachableSpot } from "../../src/map/pick";
-import { removeTrigger } from "../../src/triggers/edit";
+import { moveStep, removeTrigger } from "../../src/triggers/edit";
 import { convertToMission } from "../../src/triggers/mission";
 import { addRecipe } from "../../src/triggers/recipes";
 import { triggerWarnings, validateOperation } from "../../src/validate";
@@ -305,6 +305,7 @@ function drawAdvanced(): void {
     clearPick: () => setPicked(null),
     addRecipe: (id, values, what) => applyEdit((r) => addRecipe(r, id, values, picked ?? undefined), what),
     redraw: () => drawAdvanced(),
+    moveStep: (id, by, what) => applyEdit((r) => moveStep(r, id, by), what),
     convertToMission: () => applyEdit((r) => convertToMission(r), "Now a scripted mission: it ends only by its triggers (to start with, a win when every enemy is dead)"),
     locate: (p) => {
       if (last) centerOn(last.result.envelope.data.map.bounds, p);

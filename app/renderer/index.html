@@ -52,6 +52,8 @@
   .recipe-box input.wide { flex: 1; min-width: 0; }
   .recipe-add { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
   .recipe-add button { width: auto; padding: 2px 14px; }
+  .objectives li { display: flex; align-items: center; gap: 4px; }
+  .objectives .objective-text { flex: 1; }
   .trigger-label { color: var(--dim); font-size: 12px; margin: 4px 0 0; }
   .check { display: flex; }
   .check input { width: auto; }
@@ -188,6 +190,7 @@
       <span style="--c:#b3ff66">ammo</span>
       <span style="--c:#ff4d4d" class="ring">wave spawn</span>
       <span style="--c:#ff9900" class="box">trigger zone</span>
+      <span style="--c:#00e5ff" class="box">objective (in order)</span>
     </div>
     <pre id="summary"></pre>
     <p class="hint">Open the saved file in the game with the editor's Load File.</p>

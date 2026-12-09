@@ -30,6 +30,7 @@ import { type EnemyRole, ENEMY_SKILL, type UnitContext, enemyBoss, enemyFields, 
 import { describeLoadout } from "./ops/loadout";
 import { type Trigger, isSpawnAction } from "./ops/triggers";
 import { STAGGER_MS } from "./ops/waves";
+import { stepViews } from "./triggers/steps";
 import { type TriggerView, triggerOrigin, triggerViews } from "./triggers/view";
 
 // --- Choices -------------------------------------------------------------------
@@ -218,6 +219,8 @@ export interface AdvancedView {
   triggers: TriggerView[];
   /** The game mode ("mission" once converted to a scripted mission). */
   mode: GameModeId;
+  /** A scripted mission's objective steps, in order. */
+  steps: { id: string; stage: number; text: string; position?: Vec2 }[];
 }
 
 export function advancedView(result: GenerateResult): AdvancedView {
@@ -251,7 +254,11 @@ export function advancedView(result: GenerateResult): AdvancedView {
     groups.push({ id: `trigger:${t.id}`, title: WAVE_TITLES[kind](n), note: waveNote(kind, t), units });
   }
   if (allies.length) groups.push({ id: "allies", title: "Allies", units: allies });
-  return { player: structuredClone(player.loadout), groups, triggers: triggerViews(result), mode: result.envelope.data.gameModeID };
+  const steps = stepViews(triggers(result)).map(({ id, stage, text, targetId }) => {
+    const at = targetId ? byId.get(targetId)?.position : undefined;
+    return { id, stage, text, ...(at ? { position: { x: at.x, y: at.y } } : {}) };
+  });
+  return { player: structuredClone(player.loadout), groups, triggers: triggerViews(result), mode: result.envelope.data.gameModeID, steps };
 }
 
 type WaveKind = "ambush" | "hostage" | "bomb" | "vip" | "other";
@@ -698,6 +705,9 @@ export function recountSummary(result: GenerateResult): GenerateSummary {
   const hand = triggers(result).filter((t) => triggerOrigin(t.id) !== "generated").length;
   if (hand) s.handTriggers = hand;
   else delete s.handTriggers;
+  const objectives = stepViews(triggers(result)).map((x) => x.text);
+  if (objectives.length) s.objectives = objectives;
+  else delete s.objectives;
 
   // A hand-made mix of families (soldiers with zombies or chickens) gets its own briefing count,
   // since the faction's names ("militia soldiers") no longer fit every unit.

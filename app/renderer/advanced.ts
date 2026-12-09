@@ -29,6 +29,7 @@ export interface AdvancedHandlers {
   removeTrigger(id: string, what: string): void;
   addRecipe(id: string, values: Record<string, ParamValue>, what: string): void;
   convertToMission(): void;
+  moveStep(id: string, by: -1 | 1, what: string): void;
   /** Forget the point picked on the preview. */
   clearPick(): void;
   /** Draw the tab again (after a change that isn't an edit, like picking a recipe). */
@@ -82,7 +83,7 @@ export function renderAdvanced(root: HTMLElement, view: AdvancedView | null, pic
       ]);
       return section;
     }),
-    triggerSection(view.triggers, view.mode, picked, h),
+    triggerSection(view, picked, h),
   );
 }
 

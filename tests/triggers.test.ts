@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { advancedView } from "../src/edit";
 import { type GenerateParams, type GenerateResult, generateOperation } from "../src/generate";
 import type { Trigger } from "../src/ops/triggers";
-import { removeTrigger } from "../src/triggers/edit";
+import { moveStep, removeTrigger } from "../src/triggers/edit";
+import { previewMarkers, summaryLines } from "../src/describe";
 import { convertToMission } from "../src/triggers/mission";
 import { type ParamValue, RECIPES, addRecipe } from "../src/triggers/recipes";
 import { triggerViews } from "../src/triggers/view";
@@ -273,5 +274,26 @@ describe("scripted missions", () => {
     const timer = t("recipe_loss_timer_1");
     expect(timer.actions.map((a) => a.delay)).toEqual([240000, 290000, 300000, 301500]);
     expect(() => add(m, "loss_timer", { minutes: 60 })).toThrow(/shorter than/);
+  });
+
+  it("objectives move up and down the chain, and show numbered on the preview", () => {
+    const m = convertToMission(gen({ seed: 15, mission: "hostage", faction: "militia", ambushes: 0 }));
+    let r = add(add(add(m, "obj_reach", { text: "A" }), "obj_use", { text: "B" }), "obj_kill", { text: "C" });
+    expect(advancedView(r).steps.map((s) => s.text)).toEqual(["A", "B", "C"]);
+    r = moveStep(r, "recipe_obj_kill_1", -1);
+    r = moveStep(r, "recipe_obj_kill_1", -1);
+    valid(r);
+    expect(advancedView(r).steps.map((s) => s.text)).toEqual(["C", "A", "B"]);
+    const brief = summaryLines(r.summary);
+    expect(brief).toContain("  Goals:    1. C → 2. A → 3. B (the last one wins)");
+    expect(brief.some((l) => l.startsWith("  Rescue:"))).toBe(false);
+    const t = (id: string) => triggersOf(r).find((x) => x.id === id)!;
+    expect(t("recipe_obj_kill_1_start").event).toEqual({ eventId: 8 });
+    expect(t("recipe_obj_reach_1_start").event).toEqual({ eventId: null });
+    expect(t("recipe_obj_kill_1").conditions[0]!.value).toBe(1);
+    expect(t("recipe_obj_use_1_done").actions[1]!.gameEvent).toMatchObject({ eventId: 9, result: 1 });
+    expect(() => moveStep(r, "recipe_obj_kill_1", -1)).toThrow("already the first");
+    const objectives = previewMarkers(r).filter((x) => x.kind === "objective");
+    expect(objectives.map((x) => x.label)).toEqual(["2", "3"]); // reach and use have waypoints; kill has none
   });
 });
