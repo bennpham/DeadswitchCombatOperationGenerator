@@ -383,7 +383,7 @@ A cinematic step looks like this. `time` is in ms.
 Any string value can contain `{...}` expressions, which can be nested and support arithmetic and `||` defaults:
 - `{game.difficulty}` and `{game.players.length}`
 - `{vars.kills + 1}`
-- `{teams.1.length}`: the living members of team 1. **Once the team is empty it reads `undefined`, not 0** (2026-12-09), so test `{teams.1.length || 0} == 0`
+- `{teams.1.length}`: the living members of team 1. **Once the team is empty it reads `undefined`, not 0** (2026-12-09), so test `{teams.1.length || 0} == 0`. ✅ A tick trigger with that condition, off at the start and switched on by `46 bDisabled:false`, ended probe_mission_all_dead with a win once every enemy was dead (2026-12-09)
 - `{objects.evac_zone.x - 60}`, `{objects.heli.position}`, `{objects.{event.id}.type}`
 - `{event.id}`, `{event.playerId}`, `{event.pawnId}`, `{event.position.x || 0}`
 - `{players.{event.pawnId}.name}`

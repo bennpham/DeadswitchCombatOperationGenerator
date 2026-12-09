@@ -131,7 +131,7 @@ const probes: { file: string; title: string; check: string[]; params: Partial<Ge
     check: [
       "The op loads in the editor as Mission mode (not Elimination).",
       "Killing every enemy shows 'Area clear. Mission accomplished.' and about 2 s later the match ends with a win.",
-      "It does NOT end before the last enemy dies (a tick check on {teams.1.length || 0} == 0).",
+      "It does NOT end before the last enemy dies (a tick check on {teams.1.length || 0} == 0). Passed 2026-12-09.",
     ],
   },
   {
