@@ -8,7 +8,9 @@ import path from "node:path";
 import { ROOT, loadMap } from "../cli/data";
 import { GAME_VERSION } from "../src/catalog/items.generated";
 import { type GenerateParams, type GenerateResult, generateOperation } from "../src/generate";
+import { addAction, addTrigger, editTrigger } from "../src/triggers/edit";
 import { convertToMission } from "../src/triggers/mission";
+import { pasteTriggers } from "../src/triggers/paste";
 import { addRecipe } from "../src/triggers/recipes";
 import { triggerViews } from "../src/triggers/view";
 import { triggerWarnings, validateOperation } from "../src/validate";
@@ -169,6 +171,63 @@ const probes: { file: string; title: string; check: string[]; params: Partial<Ge
     params: { mission: "hostage", faction: "militia", difficulty: 1, allies: 0, ambushes: 0, reinforcements: "off" },
     edit: (r) => addRecipe(addRecipe(convertToMission(r), "obj_reach", { text: "Don't go here: wait for the timer" }), "loss_timer", { minutes: 2 }),
     check: ["Stay at the start. '60 seconds left!' at 1:00, '10 seconds left!' at 1:50, then 'Out of time.' and the match ends with a loss at 2:00."],
+  },
+  {
+    // Built the way the free-form editor and the paste box build triggers (src/triggers/edit.ts, paste.ts).
+    file: "probe_trigger_freeform",
+    title: "Probe Free-form Triggers",
+    params: { mission: "hostage", faction: "militia", difficulty: 1, ambushes: 0, reinforcements: "off" },
+    edit: (r) => {
+      // custom_1: at match start, set phase = 1 after 3 s.
+      r = addTrigger(r);
+      r = addAction(r, "custom_1", "setVar", { id: "phase", value: "1" }, 3000);
+      // custom_2: when phase becomes 1, a message and a shake.
+      r = addTrigger(r, "varSet", { id: "phase", value: "1" });
+      r = addAction(r, "custom_2", "message", { message: "[color=lime]Variable event: phase is {vars.phase}[/color]" });
+      r = addAction(r, "custom_2", "cameraShake", { duration: "600", intensity: "4" });
+      // custom_3: run at 6 s, but only if phase is 2: it never shows.
+      r = addTrigger(r, "manual");
+      r = editTrigger(r, "custom_3", { conditions: [{ target: "{vars.phase}", operator: "==", value: "2" }] });
+      r = addAction(r, "custom_3", "message", { message: "[color=red]WRONG: this condition should have stopped me[/color]" });
+      r = addAction(r, "custom_1", "runTrigger", { id: "custom_3" }, 6000);
+      // A pasted slot-machine-style roll, done with action 41: roll at 8 s, then show the roll.
+      const roll = [
+        { id: "trigger_roll", event: { eventId: 8 }, numExecutions: 1, actions: [
+          { delay: 8000, gameEvent: { eventId: 45, id: "n1", value: "{randomInt:1,6}" } },
+          { delay: 8500, gameEvent: { eventId: 41, id: "trigger_show" } },
+        ] },
+        { id: "trigger_show", event: { eventId: null }, actions: [{ delay: 0, gameEvent: { eventId: 25, type: 3, message: "Rolled a {vars.n1}" } }] },
+      ];
+      return pasteTriggers(r, JSON.stringify(roll)).result;
+    },
+    check: [
+      "At about 3 s: 'Variable event: phase is 1' in green, with a short camera shake.",
+      "At 6 s: nothing (a red 'WRONG' message means conditions don't stop a run trigger).",
+      "At about 8.5 s: 'Rolled a N' with N from 1 to 6. Replay: N changes.",
+    ],
+  },
+  {
+    // The 🟡 enums asked for most: say which show, so FORMAT.md can mark them ✅.
+    file: "probe_trigger_unverified",
+    title: "Probe Unverified Triggers",
+    params: { mission: "hostage", faction: "militia", difficulty: 1, ambushes: 0, reinforcements: "off" },
+    edit: (r) => {
+      r = addTrigger(r, "gameStarted");
+      r = addAction(r, "custom_1", "setVar", { id: "started", value: "1" });
+      r = addTrigger(r);
+      r = addAction(r, "custom_2", "message", { message: "Game started set started = {vars.started} (1 means event 7 ran before the start)" }, 1000);
+      r = addTrigger(r, "tick");
+      r = addAction(r, "custom_3", "message", { message: "Tick event ran (once)" }, 4000);
+      r = addAction(r, "custom_3", "screenFlash", { duration: "400" }, 4000);
+      r = addTrigger(r);
+      r = addAction(r, "custom_4", "fadeIn", { duration: "3000" }, 8000);
+      return r;
+    },
+    check: [
+      "At about 1 s: 'Game started set started = 1' (event 7 ✅). '= {vars.started}' or nothing: it didn't run.",
+      "At about 4 s (or a tick after): 'Tick event ran (once)' and a white screen flash (event 5 and action 25/16 ✅). Say if the flash was missing.",
+      "At 8 s: the screen fades in from black over 3 s (action 25/12 ✅).",
+    ],
   },
 ];
 

@@ -167,7 +167,7 @@ What it needs:
 - **Find itch.io installs:** done (2026-12-09). `findGameInstall` also looks in the itch app's folder and in `~/Applications`, `~/Games` and `~/Downloads` for a folder named like Deadswitch; the itch.io build's maps come from the online game (see the app section above).
 - **Content:** never copy Workshop files into the repo, like `data/`. The op embeds the whole map, so it plays without the map subscribed. Credit the map's author when publishing it.
 
-### M6: Trigger builder (in progress, branch `feature/trigger-builder`)
+### M6: Trigger builder (done 2026-12-09, branch `feature/trigger-builder`; probes not yet playtested)
 Feedback from an editor user (Discord, 2026-12-09): "give it the ability to build and create triggers". Their slot-machine map (9 triggers, vars, `{randomInt}` reels, chained checks; not copied into the repo) shows what people want to script, and also how easy it is to get wrong: its check triggers chain through an unknown event 3, so they probably never fire.
 
 Goal: ambitious for mission makers, a low barrier for everyone else. Three levels, all in the Advanced tab, all hand edits through pure `src/triggers/*` functions, validated after each one (undo as today):
@@ -179,6 +179,10 @@ Goal: ambitious for mission makers, a low barrier for everyone else. Three level
 - ✅ enums are offered freely; 🟡 ones carry an "unverified" mark and a warning; ❓ ones are never emitted (the validator rejects them).
 - `mission` mode is allowed again, but only by hand in the app. The generator's own rolls stay on the four built-in modes.
 - One feature per commit, in one PR. Each recipe gets a probe op in `scripts/probe-triggers.ts` for a playtest.
+
+**Built:** `src/triggers/catalog.ts` (every enum, with confidence and typed fields), `check.ts` (enum and link checks for the validator, 🟡 as warnings), `view.ts` (plain words), `recipes.ts` and `steps.ts` (recipes and the objective chain), `mission.ts`, `edit.ts` (remove, move a step, free-form trigger and action edits), `fields.ts`, `paste.ts` (JSON view, edit, paste-in). The app's Triggers section is `app/renderer/triggers.ts`.
+
+**Next:** playtest `scripts/probe-triggers.ts` on a Windows install, then promote what passes (🟡 to ✅) in FORMAT.md and the catalogue. Free-form edits can't link a map object to a trigger yet (an object's `interactTriggerId` and the like): pasted triggers that expect a switch need one made by a recipe or in the game's editor.
 
 ### M4: Stitched maps
 - Chunk catalog (art strip, edge heights, contents), assembled within the same map family.
