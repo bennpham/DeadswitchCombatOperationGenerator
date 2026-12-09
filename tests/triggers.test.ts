@@ -61,9 +61,9 @@ describe("removeTrigger", () => {
   });
 });
 
-describe("recipes", () => {
-  const add = (r: GenerateResult, id: string, values: Record<string, ParamValue> = {}, at?: { x: number; y: number }) => addRecipe(r, id, values, at);
+const add = (r: GenerateResult, id: string, values: Record<string, ParamValue> = {}, at?: { x: number; y: number }) => addRecipe(r, id, values, at);
 
+describe("recipes", () => {
   it("every recipe adds valid scripting in every mode it allows, deterministically", () => {
     for (const recipe of RECIPES) {
       for (const mission of ["hostage", "sabotage", "assassination", "elimination", "scripted"] as const) {
@@ -73,6 +73,7 @@ describe("recipes", () => {
           expect(() => add(r, recipe.id)).toThrow(/convert the op to a mission first/);
           continue;
         }
+        if (recipe.id.startsWith("obj_")) continue; // objective chains: "scripted missions" below
         if (recipe.spawns && mission === "elimination") {
           expect(() => add(r, recipe.id)).toThrow(/doesn't count/);
           continue;
@@ -220,5 +221,40 @@ describe("scripted missions", () => {
     expect(validateOperation(noWin.envelope, noWin.analysis, noWin.placements, noWin.spawnPoints)).toContain(
       "a scripted mission needs a way to win (a trigger that ends the match with a win)",
     );
+  });
+
+  it("objective steps chain in order and the last one wins", () => {
+    const m = convertToMission(gen({ seed: 13, mission: "hostage", faction: "militia", ambushes: 0 }));
+    const enemy = m.envelope.data.map.objects.find((o) => m.placements.some((p) => p.id === o.id && p.kind === "enemy"))!;
+    let r = add(m, "obj_kill", { kills: 3 });
+    r = add(r, "obj_reach");
+    r = add(r, "obj_use");
+    r = add(r, "obj_destroy", {}, { x: enemy.position.x, y: enemy.position.y });
+    valid(r);
+    expect(triggerWarnings(r.envelope)).toEqual([]);
+    const t = (id: string) => triggersOf(r).find((x) => x.id === id)!;
+    // The "every enemy dead" win went when the first objective came.
+    expect(triggersOf(r).some((x) => x.id.startsWith("recipe_win_all_dead_"))).toBe(false);
+    expect(t("recipe_obj_kill_1_start").event).toEqual({ eventId: 8 });
+    expect(t("recipe_obj_kill_1_start").actions[1]!.gameEvent).toMatchObject({ eventId: 15, type: 27, id: "recipe_obj_kill_1", maxProgress: 3, bAutoComplete: true });
+    expect(t("recipe_obj_kill_1").conditions).toEqual([{ target: "{vars.mission_stage}", operator: "==", value: 1 }]);
+    expect(t("recipe_obj_kill_1_done").actions[1]!.gameEvent).toEqual({ eventId: 41, id: "recipe_obj_reach_1_start" });
+    expect(t("recipe_obj_reach_1").conditions[0]!.value).toBe(2);
+    expect(t("recipe_obj_use_1_done").actions[1]!.gameEvent).toEqual({ eventId: 41, id: "recipe_obj_destroy_1_start" });
+    expect(t("recipe_obj_destroy_1_done").actions[1]!.gameEvent).toMatchObject({ eventId: 9, result: 1 });
+    expect(t("recipe_obj_destroy_1").event).toMatchObject({ eventId: 24, type: 50, id: enemy.id });
+
+    // Out of the middle: the chain closes up around it.
+    const noReach = removeTrigger(r, "recipe_obj_reach_1");
+    valid(noReach);
+    expect(triggersOf(noReach).find((x) => x.id === "recipe_obj_kill_1_done")!.actions[1]!.gameEvent).toEqual({ eventId: 41, id: "recipe_obj_use_1_start" });
+    // The first: the next one starts at match start.
+    const noKill = removeTrigger(r, "recipe_obj_kill_1_start");
+    valid(noKill);
+    expect(triggersOf(noKill).find((x) => x.id === "recipe_obj_reach_1_start")!.event).toEqual({ eventId: 8 });
+    // The last: the one before wins.
+    const noDestroy = removeTrigger(r, "recipe_obj_destroy_1");
+    valid(noDestroy);
+    expect(triggersOf(noDestroy).find((x) => x.id === "recipe_obj_use_1_done")!.actions[1]!.gameEvent).toMatchObject({ eventId: 9, result: 1 });
   });
 });

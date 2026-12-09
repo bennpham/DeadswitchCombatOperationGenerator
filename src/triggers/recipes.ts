@@ -28,6 +28,7 @@ import {
 import { ACTIONS, head } from "./catalog";
 import { ambushSpawnSpots } from "../ops/ambushes";
 import { ZONE, addFloorZone, waveActions } from "../ops/waves";
+import { addStep, completeObjective } from "./steps";
 import { RECIPE_PREFIX, recipeGroup } from "./view";
 
 /** How far (map px) from a reachable floor a picked point may be. */
@@ -284,6 +285,27 @@ function own(ctx: BuildContext, objectId: string, triggerId: string): void {
 /** How far (px) from the spot an enemy may stand to be the target. */
 const TARGET_RANGE = 1500;
 
+/** An explosive barrel on the spot, owned by the recipe. */
+function placeBarrel(ctx: BuildContext, spot: Spot, owner: string): string {
+  const barrel = addAt(ctx, spot, "crate", FLOOR_OFFSET, { type: "obstacle", frame: "barrel_explosive", bRespawn: false }, "crate", "barrel");
+  own(ctx, barrel.id, owner);
+  return barrel.id;
+}
+
+/** The enemy placed at the start nearest the spot (within TARGET_RANGE). */
+function nearestEnemy(r: GenerateResult, spot: Spot) {
+  const map = r.envelope.data.map;
+  const enemies = r.placements
+    .filter((p) => p.kind === "enemy" || p.kind === "boss")
+    .map((p) => map.objects.find((o) => o.id === p.id))
+    .filter((o) => o !== undefined && o.team === 1)
+    .map((o) => ({ o: o!, d: Math.hypot(o!.position.x - spot.x, o!.position.y - spot.surfaceY) }))
+    .filter(({ d }) => d <= TARGET_RANGE)
+    .sort((a, b) => a.d - b.d);
+  if (!enemies[0]) throw new Error(`No enemy within ${TARGET_RANGE} px of there; pick a point next to one`);
+  return enemies[0].o;
+}
+
 const shootTrigger: Recipe = {
   id: "shoot_trigger",
   label: "Shoot to trigger",
@@ -299,23 +321,7 @@ const shootTrigger: Recipe = {
     sizeParam(4),
   ],
   build({ r, ctx, spot, triggerId, values }) {
-    let targetId: string;
-    if (values.target === "barrel") {
-      const barrel = addAt(ctx, spot, "crate", FLOOR_OFFSET, { type: "obstacle", frame: "barrel_explosive", bRespawn: false }, "crate", "barrel");
-      own(ctx, barrel.id, triggerId);
-      targetId = barrel.id;
-    } else {
-      const map = r.envelope.data.map;
-      const enemies = r.placements
-        .filter((p) => p.kind === "enemy" || p.kind === "boss")
-        .map((p) => map.objects.find((o) => o.id === p.id)!)
-        .filter((o) => o && o.team === 1)
-        .map((o) => ({ o, d: Math.hypot(o.position.x - spot.x, o.position.y - spot.surfaceY) }))
-        .filter(({ d }) => d <= TARGET_RANGE)
-        .sort((a, b) => a.d - b.d);
-      if (!enemies[0]) throw new Error(`No enemy within ${TARGET_RANGE} px of there; pick a point next to one`);
-      targetId = enemies[0].o.id;
-    }
+    const targetId = values.target === "barrel" ? placeBarrel(ctx, spot, triggerId) : nearestEnemy(r, spot).id;
     const actions: TriggerAction[] = [Act.message(String(values.message))];
     if (values.then === "wave") {
       // The wave comes from out of sight around the target, like an ambush.
@@ -414,7 +420,110 @@ const winAllDead: Recipe = {
   },
 };
 
-export const RECIPES: readonly Recipe[] = [messageZone, ambushZone, timedWave, interactSwitch, killCounter, shootTrigger, randomEvent, winAllDead];
+const STEP_HELP = "Objectives run in the order you add them; finishing the last one wins. Adding the first replaces the 'every enemy dead' win.";
+
+const objKill: Recipe = {
+  id: "obj_kill",
+  label: "Objective: kill N enemies",
+  help: `Counts enemy kills while this objective is up; the HUD shows the progress. ${STEP_HELP}`,
+  group: "Mission",
+  missionOnly: true,
+  noSpot: true,
+  params: [
+    { key: "text", label: "Objective text", kind: "text", default: "Eliminate the hostiles" },
+    { key: "kills", label: "Kills", kind: "number", default: 10, min: 1, max: 500, integer: true },
+  ],
+  build({ ctx, triggerId, values }) {
+    const kills = `${triggerId}_kills`;
+    addStep(ctx, {
+      id: triggerId,
+      text: String(values.text),
+      maxProgress: Number(values.kills),
+      onStart: [Act.setVar(kills, 0)],
+      // The proven kill-counter pattern (FORMAT.md §4.4): +1 per kill, progress shown, auto-complete.
+      mechanics: [onTeamKilledTrigger(triggerId, 1, [Act.setVar(kills, `{vars.${kills} + 1}`), progressAction(triggerId, `{vars.${kills}}`)])],
+    });
+  },
+};
+
+function progressAction(objectiveId: string, progress: string): TriggerAction {
+  return { delay: 0, gameEvent: { ...head(ACTIONS.updateObjective), id: objectiveId, progress } as TriggerAction["gameEvent"] };
+}
+
+const objReach: Recipe = {
+  id: "obj_reach",
+  label: "Objective: reach a place",
+  help: `A waypoint to a zone on the floor; a player walking in completes it. ${STEP_HELP}`,
+  group: "Mission",
+  missionOnly: true,
+  params: [{ key: "text", label: "Objective text", kind: "text", default: "Reach the marked area" }],
+  build({ ctx, spot, triggerId, values }) {
+    const zone = addFloorZone(ctx, triggerId, spot.x, spot.surfaceY);
+    addStep(ctx, { id: triggerId, text: String(values.text), targetId: zone.id, mechanics: [manualTrigger(triggerId, [completeObjective(triggerId)])] });
+  },
+};
+
+const objUse: Recipe = {
+  id: "obj_use",
+  label: "Objective: use an object",
+  help: `A box with a waypoint; holding use on it completes the objective. ${STEP_HELP}`,
+  group: "Mission",
+  missionOnly: true,
+  params: [
+    { key: "text", label: "Objective text", kind: "text", default: "Download the intel" },
+    { key: "label", label: "Object label", kind: "text", default: "Laptop" },
+    { key: "time", label: "Hold for (s)", kind: "number", default: 5, min: 0, max: 60 },
+  ],
+  build({ ctx, spot, triggerId, values }) {
+    const label = String(values.label);
+    // No `uses` limit: a use before it's this step's turn must not spend it (the stage guards it).
+    const box = addAt(ctx, spot, "crate", FLOOR_OFFSET, { type: "obstacle", frame: "box_small", bGodMode: true, bRespawn: false, bInteractable: true, interactText: label, interactTime: Number(values.time), interactTriggerId: triggerId, indicator: { text: label } }, "crate", label);
+    own(ctx, box.id, triggerId);
+    addStep(ctx, { id: triggerId, text: String(values.text), targetId: box.id, mechanics: [manualTrigger(triggerId, [completeObjective(triggerId)])] });
+  },
+};
+
+const objDestroy: Recipe = {
+  id: "obj_destroy",
+  label: "Objective: destroy or kill a target",
+  help: `A waypoint to a target: a new explosive barrel at the spot, or the enemy nearest to it. Destroying it completes the objective, even if it went before its turn. ${STEP_HELP}`,
+  group: "Mission",
+  missionOnly: true,
+  params: [
+    { key: "text", label: "Objective text", kind: "text", default: "Take out the target" },
+    { key: "target", label: "Target", kind: "choice", default: "enemy", choices: [{ id: "enemy", label: "The nearest enemy" }, { id: "barrel", label: "A new explosive barrel" }] },
+  ],
+  build({ r, ctx, spot, triggerId, sub, values }) {
+    const targetId = values.target === "barrel" ? placeBarrel(ctx, spot, triggerId) : nearestEnemy(r, spot).id;
+    // Its death sets a flag whenever it happens; a check runs on the death and when the step
+    // starts, and completes the objective once it's both this step's turn and done.
+    const dead = `${triggerId}_dead`;
+    const check = sub("check");
+    addStep(ctx, {
+      id: triggerId,
+      text: String(values.text),
+      targetId,
+      onStart: [Act.run(check, 500)],
+      mechanics: [manualTrigger(check, [completeObjective(triggerId)], { conditions: [{ target: `{vars.${dead}}`, operator: "==", value: 1 }] })],
+    });
+    ctx.triggers.push(onKilledTrigger(triggerId, targetId, [Act.setVar(dead, 1), Act.run(check, 100)]));
+  },
+};
+
+export const RECIPES: readonly Recipe[] = [
+  messageZone,
+  ambushZone,
+  timedWave,
+  interactSwitch,
+  killCounter,
+  shootTrigger,
+  randomEvent,
+  winAllDead,
+  objKill,
+  objReach,
+  objUse,
+  objDestroy,
+];
 
 // --- Adding one ------------------------------------------------------------------
 

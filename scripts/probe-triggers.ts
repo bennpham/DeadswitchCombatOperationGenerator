@@ -130,6 +130,25 @@ const probes: { file: string; title: string; check: string[]; params: Partial<Ge
       "It does NOT end before the last enemy dies ({teams.1.length} counts the living, checked 0.5 s after each kill).",
     ],
   },
+  {
+    file: "probe_mission_objectives",
+    title: "Probe Mission Objectives",
+    params: { mission: "hostage", faction: "militia", difficulty: 1, allies: 0, ambushes: 0, reinforcements: "off" },
+    edit: (r) => {
+      let m = convertToMission(r);
+      m = addRecipe(m, "obj_reach", { text: "Step 1: reach the marked area" }, ahead(r, 800));
+      m = addRecipe(m, "obj_kill", { text: "Step 2: kill 2 hostiles", kills: 2 });
+      m = addRecipe(m, "obj_use", { text: "Step 3: download the intel", label: "Laptop", time: 3 }, ahead(r, 400));
+      return addRecipe(m, "obj_destroy", { text: "Step 4: blow up the barrel", target: "barrel" }, ahead(r, 1400));
+    },
+    check: [
+      "Only 'Step 1: reach the marked area' shows at the start, with a waypoint. Walking into the area completes it.",
+      "Kills made BEFORE step 2 don't count. Step 2 shows progress (0/2) and completes at 2 kills.",
+      "Using the Laptop before step 3 does nothing. During step 3, holding use for 3 s completes it.",
+      "Blow up the barrel any time (even early): step 4 completes as soon as it's up, and the match ends with a win.",
+      "'Objective complete.' shows between steps; 'All objectives complete. Mission accomplished.' at the end.",
+    ],
+  },
 ];
 
 for (const probe of probes) {

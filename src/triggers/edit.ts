@@ -4,6 +4,7 @@
 import { cloneResult, dropTrigger, finish, pruneSpawnPoints, triggers } from "../edit";
 import type { GenerateResult } from "../generate";
 import { findAction } from "./catalog";
+import { STEP_PREFIX, unlinkStep } from "./steps";
 import { recipeGroup, triggerOrigin } from "./view";
 
 /** Fields that link an object to a trigger (FORMAT.md §3.5). */
@@ -19,6 +20,8 @@ export function removeTrigger(result: GenerateResult, id: string): GenerateResul
   // A recipe's triggers (a kill counter's start, count and goal) go together.
   const group = recipeGroup(id);
   const ids = group ? triggers(r).filter((t) => recipeGroup(t.id) === group).map((t) => t.id) : [id];
+  // An objective step leaves the chain joined up around it.
+  if (group?.startsWith(STEP_PREFIX)) unlinkStep(triggers(r), group);
   for (const x of ids) r = dropOne(r, x);
   // And the objects it placed (a shoot-to-trigger barrel).
   if (group) {
