@@ -150,7 +150,7 @@ const probes: { file: string; title: string; check: string[]; params: Partial<Ge
       "Kills made BEFORE step 2 don't count. Step 2 shows progress (0/2) and completes at 2 kills.",
       "Using the Laptop before step 3 does nothing. During step 3, holding use for 3 s completes it.",
       "Blow up the barrel any time (even early): step 4 completes as soon as it's up, and the match ends with a win.",
-      "'Objective complete.' shows between steps; 'All objectives complete. Mission accomplished.' at the end.",
+      "'Objective complete.' shows between steps; 'All objectives complete. Mission accomplished.' at the end. All passed 2026-12-09.",
     ],
   },
   {

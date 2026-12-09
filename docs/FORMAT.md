@@ -403,6 +403,17 @@ trigger_kill      event 24/50 team:1 → 45 kills={vars.kills + 1}; 15/28 obj_1 
 trigger_win       event 15/28 id:obj_1 bComplete → 9 result:1 condition:5 winningTeam:0
 ```
 
+**Objective chain (scripted mission)** ✅, from the app's Mission recipes (`src/triggers/steps.ts`); probe_mission_objectives passed in game 2026-12-09 (reach a zone, kill 2, use a box, destroy a barrel early, then the win):
+```
+S_start    (step 1: event 8; later: manual, run by the previous S_done) → 45 mission_stage=k; 15/27 S; reset S's flag to 0
+S          the mechanic: a zone or box sets the flag (45 S_flag=1, no conditions); a kill counter is
+           event 24/50 team:1 with the condition {vars.mission_stage} == k
+S_check    event 5 (tick), conditions {vars.S_flag} == 1 and {vars.mission_stage} == k
+           → 46 S_check off; 15/28 S bComplete (and 23 switch a box off)
+S_done     event 15/28 id:S bComplete → message; 41 next S_start (1.5 s), or 9 win on the last step
+```
+Conditions go only on triggers fired by their own event (24/50, a tick): action 41 skips them. A destroy target's flag is never reset, so destroying it early counts once its step is up.
+
 **Fail when the VIP dies:** `event 24/50 id:"vip"` → `9 result:3 condition:17 conditionText:"..."`.
 
 **Evac:**
