@@ -5,6 +5,7 @@ import type { MapObject, Vec2 } from "../core/types";
 import { type GenerateResult } from "../generate";
 import { type Trigger, type TriggerAction } from "../ops/triggers";
 import { type Confidence, type EnumSpec, findAction, findEvent } from "./catalog";
+import { actionValues } from "./values";
 import { conditionInput } from "./fields";
 
 export type TriggerOrigin = "generated" | "recipe" | "custom";
@@ -15,6 +16,9 @@ export interface ActionView {
   detail: string;
   delay: number;
   confidence: Confidence;
+  /** For the free-form editor: the action's catalogue key (none when unknown) and its field values. */
+  key?: string;
+  values: Record<string, unknown>;
 }
 
 export interface TriggerView {
@@ -144,7 +148,15 @@ function actionView(a: TriggerAction, index: number): ActionView {
   } else if (spec?.key === "setVar") detail = `${String(g.id)} = ${String(g.value)}`;
   else if (spec?.key === "message") detail = `"${String(g.message)}"`;
   else detail = spec ? fieldText(spec, g).replace(/^: /, "") : JSON.stringify(g);
-  return { index, label: spec?.label ?? `Unknown action ${String(g.eventId)}`, detail, delay: a.delay, confidence: spec?.confidence ?? "unknown" };
+  return {
+    index,
+    label: spec?.label ?? `Unknown action ${String(g.eventId)}`,
+    detail,
+    delay: a.delay,
+    confidence: spec?.confidence ?? "unknown",
+    ...(spec ? { key: spec.key } : {}),
+    values: spec ? actionValues(spec, g) : Object.fromEntries(Object.entries(g).filter(([k]) => k !== "eventId")),
+  };
 }
 
 /** ": Team 1, Object 4fk2" from the fields an event or action sets. */

@@ -2,12 +2,12 @@
 // it fires, its conditions and its actions; enums not yet proven in game carry a mark.
 
 import type { GameModeId, Vec2 } from "../../src/core/types";
-import { CONFIDENCE_MARK, type Confidence, EVENT_LIST, type FieldSpec, OPERATORS } from "../../src/triggers/catalog";
-import type { ConditionInput, TriggerPatch } from "../../src/triggers/edit";
+import { ACTION_LIST, CONFIDENCE_MARK, type Confidence, EVENT_LIST, type EnumSpec, type FieldSpec, OPERATORS } from "../../src/triggers/catalog";
+import type { ActionPatch, ConditionInput, TriggerPatch } from "../../src/triggers/edit";
 import { type RawField, fieldInput } from "../../src/triggers/fields";
 import { type ParamValue, RECIPES, type Recipe, type RecipeParam } from "../../src/triggers/recipes";
 import type { AdvancedView } from "../../src/edit";
-import type { TriggerRefs, TriggerView } from "../../src/triggers/view";
+import type { ActionView, TriggerRefs, TriggerView } from "../../src/triggers/view";
 import { type AdvancedHandlers, el, group, row, select } from "./advanced";
 
 const ORIGIN_LABEL: Record<TriggerView["origin"], string> = { generated: "generated", recipe: "recipe", custom: "custom" };
@@ -33,6 +33,18 @@ interface Draft {
 }
 const drafts = new Map<string, Draft>();
 
+/** An action being changed (key "trigger#index") or added (key "trigger+"), until Apply or Add. */
+interface ActionDraft {
+  base: string;
+  action: string;
+  fields: Record<string, RawField>;
+  /** Seconds, as typed. */
+  wait: string;
+}
+const actionDrafts = new Map<string, ActionDraft>();
+/** Actions whose fields are open for editing. */
+const openActions = new Set<string>();
+
 export function triggerSection(view: AdvancedView, picked: Vec2 | null, h: AdvancedHandlers): HTMLElement {
   const { triggers: views, mode } = view;
   const children: HTMLElement[] = [
@@ -44,7 +56,7 @@ export function triggerSection(view: AdvancedView, picked: Vec2 | null, h: Advan
     datalists(view.refs),
   ];
   if (views.length === 0) children.push(el("p", { class: "hint group-note" }, "None."));
-  for (const t of views) children.push(triggerCard(t, h));
+  for (const t of views) children.push(triggerCard(t, picked, h));
   return group("triggers", `Triggers (${views.length})`, children);
 }
 
@@ -187,7 +199,7 @@ function paramRow(recipe: Recipe, p: RecipeParam, values: Record<string, ParamVa
   return row(p.label, control);
 }
 
-function triggerCard(t: TriggerView, h: AdvancedHandlers): HTMLElement {
+function triggerCard(t: TriggerView, picked: Vec2 | null, h: AdvancedHandlers): HTMLElement {
   const card = el("details", { class: "unit" }) as HTMLDetailsElement;
   card.open = openCards.has(t.id);
   card.addEventListener("toggle", () => {
@@ -220,14 +232,9 @@ function triggerCard(t: TriggerView, h: AdvancedHandlers): HTMLElement {
       ...(t.conditions.length
         ? [el("p", { class: "trigger-label" }, "Only if:"), el("ul", { class: "trigger-list" }, ...t.conditions.map((c) => el("li", {}, c)))]
         : []),
-      el("p", { class: "trigger-label" }, t.actions.length ? "Do:" : "Do: nothing"),
-      el(
-        "ol",
-        { class: "trigger-list" },
-        ...t.actions.map((a) =>
-          el("li", {}, `${a.delay ? `+${(a.delay / 1000).toFixed(1)} s ` : ""}${a.label}${a.detail ? `: ${a.detail}` : ""} `, ...badge(a.confidence)),
-        ),
-      ),
+      el("p", { class: "trigger-label" }, t.actions.length ? "Do (in order; each waits its delay from when the trigger fires):" : "Do: nothing yet"),
+      el("ol", { class: "trigger-list actions" }, ...t.actions.map((a) => actionItem(t, a, picked, h))),
+      addActionBox(t, picked, h),
       triggerEditor(t, h),
     ),
   );
@@ -301,8 +308,104 @@ function triggerEditor(t: TriggerView, h: AdvancedHandlers): HTMLElement {
   );
 }
 
+/** One action: what it does, buttons to edit, move or remove it, and its fields when editing. */
+function actionItem(t: TriggerView, a: ActionView, picked: Vec2 | null, h: AdvancedHandlers): HTMLElement {
+  const key = `${t.id}#${a.index}`;
+  const button = (label: string, title: string, enabled: boolean, run: () => void) => {
+    const b = el("button", { type: "button", class: "icon", title }, label) as HTMLButtonElement;
+    b.disabled = !enabled;
+    b.addEventListener("click", run);
+    return b;
+  };
+  const last = t.actions.length - 1;
+  const text = `${a.delay ? `+${(a.delay / 1000).toFixed(1)} s ` : ""}${a.label}${a.detail ? `: ${a.detail}` : ""} `;
+  const line = el(
+    "div",
+    { class: "action-line" },
+    el("span", { class: "action-text" }, text, ...badge(a.confidence)),
+    button(openActions.has(key) ? "close" : "edit", "Change what it does, its fields or its delay", true, () => {
+      if (openActions.has(key)) openActions.delete(key);
+      else openActions.add(key);
+      h.redraw();
+    }),
+    button("↑", "Earlier", a.index > 0, () => h.moveAction(t.id, a.index, -1, `Moved ${t.id}'s action ${a.index + 1} earlier`)),
+    button("↓", "Later", a.index < last, () => h.moveAction(t.id, a.index, 1, `Moved ${t.id}'s action ${a.index + 1} later`)),
+    button("✕", "Remove this action", true, () => {
+      openActions.delete(key);
+      h.removeAction(t.id, a.index, `Removed ${t.id}'s action ${a.index + 1} (${a.label.toLowerCase()})`);
+    }),
+  );
+  if (!openActions.has(key)) return el("li", {}, line);
+
+  const base = JSON.stringify([a.key, a.values, a.delay]);
+  const d = actionDraft(key, base, a.key ?? "", String(a.delay / 1000));
+  const apply = el("button", { type: "button" }, "Apply") as HTMLButtonElement;
+  apply.addEventListener("click", () => {
+    const patch: ActionPatch = { fields: { ...d.fields }, delay: Number(d.wait) * 1000 };
+    if (d.action && d.action !== a.key) patch.action = d.action;
+    if (!Number.isFinite(patch.delay!)) return h.redraw();
+    h.editAction(t.id, a.index, patch, `Changed ${t.id}'s action ${a.index + 1}`);
+  });
+  return el(
+    "li",
+    {},
+    line,
+    el("div", { class: "action-form" }, ...actionFields(d, d.action === a.key ? a.values : {}, picked, h), el("div", { class: "recipe-add" }, apply)),
+  );
+}
+
+/** Add an action at the end of a trigger's list. */
+function addActionBox(t: TriggerView, picked: Vec2 | null, h: AdvancedHandlers): HTMLElement {
+  const key = `${t.id}+`;
+  const d = actionDraft(key, "", "message", "0");
+  const add = el("button", { type: "button" }, "Add action") as HTMLButtonElement;
+  add.addEventListener("click", () => {
+    const delay = Number(d.wait) * 1000;
+    if (!Number.isFinite(delay)) return;
+    actionDrafts.delete(key);
+    h.addAction(t.id, d.action, { ...d.fields }, delay, `Added ${ACTION_LIST.find((x) => x.key === d.action)?.label.toLowerCase() ?? "an action"} to ${t.id}`);
+  });
+  return el("div", { class: "recipe-box action-form" }, el("p", { class: "trigger-label" }, "Add an action:"), ...actionFields(d, {}, picked, h), el("div", { class: "recipe-add" }, add));
+}
+
+function actionDraft(key: string, base: string, action: string, wait: string): ActionDraft {
+  let d = actionDrafts.get(key);
+  if (!d || d.base !== base) {
+    d = { base, action, fields: {}, wait };
+    actionDrafts.set(key, d);
+  }
+  return d;
+}
+
+/** The action picker, its fields and its delay. */
+function actionFields(d: ActionDraft, current: Record<string, unknown>, picked: Vec2 | null, h: AdvancedHandlers): HTMLElement[] {
+  const usable = ACTION_LIST.filter((x) => x.confidence !== "unknown");
+  const picker = select(
+    [
+      { label: "Proven in game", ids: usable.filter((x) => x.confidence === "verified").map((x) => ({ id: x.key, label: x.label })) },
+      { label: "Unverified (playtest it)", ids: usable.filter((x) => x.confidence === "inferred").map((x) => ({ id: x.key, label: `${x.label} 🟡` })) },
+    ],
+    d.action,
+    d.action ? {} : { empty: "Unknown action: pick one" },
+    (v) => {
+      d.action = v;
+      d.fields = {};
+      h.redraw();
+    },
+  );
+  const spec: EnumSpec | undefined = ACTION_LIST.find((x) => x.key === d.action);
+  const wait = el("input", { value: d.wait, inputmode: "decimal", title: "Seconds after the trigger fires" }) as HTMLInputElement;
+  wait.addEventListener("change", () => (d.wait = wait.value.trim() || "0"));
+  return [
+    row("Does", picker),
+    ...(spec?.key === "createObject" ? [el("p", { class: "hint group-note" }, "Spawns land on the nearest floor a player can reach. Soldiers spawned here show in the unit lists above, to edit like the rest.")] : []),
+    ...(spec ? spec.fields.map((f) => fieldRow(f, d.fields, current[f.key], picked, h)) : []),
+    row("Wait (s)", wait),
+  ];
+}
+
 /** One typed field; what's typed lands in `values` (keyed by field) until Apply. */
-function fieldRow(f: FieldSpec, values: Record<string, RawField>, current: unknown): HTMLElement {
+function fieldRow(f: FieldSpec, values: Record<string, RawField>, current: unknown, picked: Vec2 | null = null, h?: AdvancedHandlers): HTMLElement {
   const shown = values[f.key] ?? fieldInput(f, current);
   const label = f.optional ? `${f.label} (optional)` : f.label;
   if (f.kind === "bool") {
@@ -318,6 +421,15 @@ function fieldRow(f: FieldSpec, values: Record<string, RawField>, current: unkno
   const input = el("input", { class: "wide", value: String(shown), placeholder: PLACEHOLDER[f.kind] ?? "" }) as HTMLInputElement;
   if (LISTS.has(f.kind)) input.setAttribute("list", `dl-${f.kind}`);
   input.addEventListener("change", () => (values[f.key] = input.value));
+  if (f.kind === "position" && h) {
+    const use = el("button", { type: "button", class: "icon", title: picked ? "Use the point picked on the preview" : "Click the preview to pick a point first" }, "picked") as HTMLButtonElement;
+    use.disabled = !picked;
+    use.addEventListener("click", () => {
+      values[f.key] = `${picked!.x}, ${picked!.y}`;
+      h.redraw();
+    });
+    return row(label, el("span", { class: "field-with" }, input, use));
+  }
   return row(label, input);
 }
 

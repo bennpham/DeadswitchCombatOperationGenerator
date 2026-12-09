@@ -11,7 +11,7 @@ import { MAX_AMBUSHES } from "../../src/ops/ambushes";
 import { OPTION_CHOICES, OPTION_DEFAULTS, type OptionKey, type OptionValues, cliCommand, mapForSeed, parseOptions } from "../../src/options";
 import { renderSvg } from "../../src/preview/svg";
 import { nearestReachableSpot } from "../../src/map/pick";
-import { addTrigger, editTrigger, moveStep, removeTrigger } from "../../src/triggers/edit";
+import { addAction, addTrigger, editAction, editTrigger, moveAction, moveStep, removeAction, removeTrigger } from "../../src/triggers/edit";
 import { convertToMission } from "../../src/triggers/mission";
 import { addRecipe } from "../../src/triggers/recipes";
 import { triggerWarnings, validateOperation } from "../../src/validate";
@@ -308,6 +308,10 @@ function drawAdvanced(): void {
     moveStep: (id, by, what) => applyEdit((r) => moveStep(r, id, by), what),
     addTrigger: (what) => applyEdit((r) => addTrigger(r), what),
     editTrigger: (id, patch, what) => applyEdit((r) => editTrigger(r, id, patch), what),
+    addAction: (id, action, fields, delay, what) => applyEdit((r) => addAction(r, id, action, fields, delay), what),
+    editAction: (id, index, patch, what) => applyEdit((r) => editAction(r, id, index, patch), what),
+    moveAction: (id, index, by, what) => applyEdit((r) => moveAction(r, id, index, by), what),
+    removeAction: (id, index, what) => applyEdit((r) => removeAction(r, id, index), what),
     convertToMission: () => applyEdit((r) => convertToMission(r), "Now a scripted mission: it ends only by its triggers (to start with, a win when every enemy is dead)"),
     locate: (p) => {
       if (last) centerOn(last.result.envelope.data.map.bounds, p);

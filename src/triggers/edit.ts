@@ -3,9 +3,13 @@
 
 import { cloneResult, dropTrigger, finish, pruneSpawnPoints, triggers } from "../edit";
 import type { GenerateResult } from "../generate";
-import type { Trigger } from "../ops/triggers";
-import { EVENT_LIST, OPERATORS, findAction, findEvent, head } from "./catalog";
+import { FLOOR_OFFSET } from "../catalog/offsets";
+import type { Vec2 } from "../core/types";
+import { nearestReachableSpot } from "../map/pick";
+import type { Trigger, TriggerAction } from "../ops/triggers";
+import { ACTION_LIST, type EnumSpec, EVENT_LIST, OPERATORS, findAction, findEvent, head } from "./catalog";
 import { type RawField, parseConditionValue, parseField } from "./fields";
+import { actionValues } from "./values";
 import { STEP_PREFIX, relinkSteps, stepsOf, unlinkStep } from "./steps";
 import { recipeGroup, triggerOrigin } from "./view";
 
@@ -164,4 +168,142 @@ function requireFields(t: Trigger): void {
   const spec = findEvent(t.event);
   const missing = (spec?.fields ?? []).filter((f) => !f.optional && f.kind !== "bool" && t.event[f.key] === undefined);
   if (missing.length) throw new Error(`"${spec!.label}" needs ${missing.map((f) => f.label).join(", ")}`);
+}
+
+// --- Actions ---------------------------------------------------------------------
+
+/** Spawns snap to a reachable floor this close to the position typed (like a picked recipe point). */
+const SPAWN_SNAP = 600;
+
+export interface ActionPatch {
+  /** A new action, by its catalogue key. Fields of the same name and kind are kept. */
+  action?: string;
+  /** Fields to set; an optional one left empty is taken out. */
+  fields?: Record<string, RawField>;
+  /** Wait this long after the trigger fires (ms). */
+  delay?: number;
+}
+
+/** Add an action at the end of a trigger's list (or at `index`). */
+export function addAction(result: GenerateResult, triggerId: string, actionKey: string, fields: Record<string, RawField> = {}, delay = 0, index?: number): GenerateResult {
+  const r = cloneResult(result);
+  const t = triggerIn(r, triggerId);
+  const a: TriggerAction = { delay: 0, gameEvent: head(usableAction(actionKey)) as TriggerAction["gameEvent"] };
+  const at = index ?? t.actions.length;
+  if (at < 0 || at > t.actions.length) throw new Error(`Trigger ${triggerId} has no place ${at + 1}`);
+  t.actions.splice(at, 0, a);
+  setAction(r, t, at, { fields, delay });
+  return finish(r);
+}
+
+/** Change one action: its kind, its fields, or its delay. */
+export function editAction(result: GenerateResult, triggerId: string, index: number, patch: ActionPatch): GenerateResult {
+  const r = cloneResult(result);
+  const t = triggerIn(r, triggerId);
+  setAction(r, t, index, patch);
+  return finish(r);
+}
+
+export function removeAction(result: GenerateResult, triggerId: string, index: number): GenerateResult {
+  const r = cloneResult(result);
+  const t = triggerIn(r, triggerId);
+  actionAt(t, index);
+  t.actions.splice(index, 1);
+  pruneSpawnPoints(r);
+  return finish(r);
+}
+
+/** Move an action one place earlier (-1) or later (+1). Delays still count from when the trigger fires. */
+export function moveAction(result: GenerateResult, triggerId: string, index: number, by: -1 | 1): GenerateResult {
+  const r = cloneResult(result);
+  const t = triggerIn(r, triggerId);
+  actionAt(t, index);
+  const j = index + by;
+  if (j < 0 || j >= t.actions.length) throw new Error(by < 0 ? "It's already the first action" : "It's already the last action");
+  [t.actions[index], t.actions[j]] = [t.actions[j]!, t.actions[index]!];
+  return finish(r);
+}
+
+function setAction(r: GenerateResult, t: Trigger, index: number, patch: ActionPatch): void {
+  const a = actionAt(t, index);
+  const what = `Action ${index + 1}`;
+  if (patch.action !== undefined) {
+    const spec = usableAction(patch.action);
+    const oldSpec = findAction(a.gameEvent);
+    const old = oldSpec ? actionValues(oldSpec, a.gameEvent) : {};
+    const kept = spec.fields.filter((f) => old[f.key] !== undefined && oldSpec!.fields.some((o) => o.key === f.key && o.kind === f.kind));
+    a.gameEvent = head(spec) as TriggerAction["gameEvent"];
+    for (const f of kept) writeField(a, f, old[f.key]);
+  }
+  if (patch.delay !== undefined) {
+    if (!Number.isFinite(patch.delay) || patch.delay < 0) throw new Error(`${what}: the delay is 0 or more`);
+    a.delay = Math.round(patch.delay);
+  }
+  const spec = findAction(a.gameEvent);
+  if (patch.fields && Object.keys(patch.fields).length) {
+    if (!spec) throw new Error(`${what} is unknown: pick what it does first`);
+    for (const [key, raw] of Object.entries(patch.fields)) {
+      const field = spec.fields.find((f) => f.key === key);
+      if (!field) throw new Error(`"${spec.label}" has no field "${key}"`);
+      writeField(a, field, parseField(field, raw));
+    }
+  }
+  if (spec) {
+    const missing = spec.fields.filter((f) => !f.optional && f.kind !== "bool" && f.kind !== "object" && actionValues(spec, a.gameEvent)[f.key] === undefined);
+    if (missing.length) throw new Error(`"${spec.label}" needs ${missing.map((f) => f.label).join(", ")}`);
+  }
+  if (spec?.key === "createObject") snapSpawn(r, a);
+  pruneSpawnPoints(r);
+}
+
+/** Set one field on an action; a spawn's "object" replaces everything but its type and position. */
+function writeField(a: TriggerAction, field: EnumSpec["fields"][number], value: unknown): void {
+  const g = a.gameEvent as Record<string, unknown>;
+  if (field.kind !== "object") {
+    if (value === undefined) delete g[field.key];
+    else g[field.key] = value;
+    return;
+  }
+  if (value === undefined) value = {};
+  if (typeof value !== "object" || value === null || Array.isArray(value)) throw new Error(`"${field.label}" is a JSON object: {"team":1, ...}`);
+  for (const k of Object.keys(g)) if (k !== "eventId" && k !== "type" && k !== "position") delete g[k];
+  for (const [k, v] of Object.entries(value)) if (k !== "eventId" && k !== "type" && k !== "position") g[k] = v;
+}
+
+/**
+ * A spawn lands on a checked spawn point (the validator's rule): the reachable floor nearest the
+ * position typed, at the height the editor gives that kind of object.
+ */
+function snapSpawn(r: GenerateResult, a: TriggerAction): void {
+  const g = a.gameEvent as Record<string, unknown> & { position?: Vec2 };
+  const p = g.position;
+  if (!p) return;
+  if (r.spawnPoints.some((sp) => sp.x === p.x && sp.y === p.y)) return;
+  const spot = nearestReachableSpot(r.analysis, p, SPAWN_SNAP);
+  if (!spot) throw new Error(`No floor a player can reach within ${SPAWN_SNAP} px of (${p.x}, ${p.y})`);
+  const offset = (FLOOR_OFFSET as Record<string, number>)[String(g.type)] ?? FLOOR_OFFSET.character;
+  const point = { x: Math.round(spot.x), y: Math.round(spot.surfaceY - offset), floorIndex: spot.floor.index, offset, label: `spawn (${String(g.type)})` };
+  g.position = { x: point.x, y: point.y };
+  if (!r.spawnPoints.some((sp) => sp.x === point.x && sp.y === point.y)) r.spawnPoints.push(point);
+}
+
+/** An action the editor may add: known, and not ❓ (the validator rejects those). */
+function usableAction(key: string): EnumSpec {
+  const spec = ACTION_LIST.find((x) => x.key === key);
+  if (!spec) throw new Error(`No action "${key}"`);
+  if (spec.confidence === "unknown") throw new Error(`"${spec.label}" isn't proven to exist, so it can't be used yet`);
+  return spec;
+}
+
+function triggerIn(r: GenerateResult, id: string): Trigger {
+  const t = triggers(r).find((x) => x.id === id);
+  if (!t) throw new Error(`No trigger "${id}"`);
+  t.actions ??= [];
+  return t;
+}
+
+function actionAt(t: Trigger, index: number): TriggerAction {
+  const a = t.actions[index];
+  if (!a) throw new Error(`Trigger ${t.id} has no action ${index + 1}`);
+  return a;
 }

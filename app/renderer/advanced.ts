@@ -19,7 +19,8 @@ import {
   WEAPON_GROUPS,
 } from "../../src/edit";
 import type { ParamValue } from "../../src/triggers/recipes";
-import type { TriggerPatch } from "../../src/triggers/edit";
+import type { ActionPatch, TriggerPatch } from "../../src/triggers/edit";
+import type { RawField } from "../../src/triggers/fields";
 import { triggerSection } from "./triggers";
 
 export interface AdvancedHandlers {
@@ -33,6 +34,10 @@ export interface AdvancedHandlers {
   moveStep(id: string, by: -1 | 1, what: string): void;
   addTrigger(what: string): void;
   editTrigger(id: string, patch: TriggerPatch, what: string): void;
+  addAction(triggerId: string, action: string, fields: Record<string, RawField>, delay: number, what: string): void;
+  editAction(triggerId: string, index: number, patch: ActionPatch, what: string): void;
+  moveAction(triggerId: string, index: number, by: -1 | 1, what: string): void;
+  removeAction(triggerId: string, index: number, what: string): void;
   /** Forget the point picked on the preview. */
   clearPick(): void;
   /** Draw the tab again (after a change that isn't an edit, like picking a recipe). */

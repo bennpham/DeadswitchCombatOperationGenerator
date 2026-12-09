@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { advancedView } from "../src/edit";
 import { type GenerateParams, type GenerateResult, generateOperation } from "../src/generate";
 import type { Trigger } from "../src/ops/triggers";
-import { addTrigger, customTriggerId, editTrigger, moveStep, removeTrigger } from "../src/triggers/edit";
+import { addAction, addTrigger, customTriggerId, editAction, editTrigger, moveAction, moveStep, removeAction, removeTrigger } from "../src/triggers/edit";
 import { previewMarkers, summaryLines } from "../src/describe";
 import { convertToMission } from "../src/triggers/mission";
 import { type ParamValue, RECIPES, addRecipe } from "../src/triggers/recipes";
@@ -344,5 +344,61 @@ describe("free-form trigger editor", () => {
     valid(r);
     expect(triggerWarnings(r.envelope).some((w) => w.includes("custom_1"))).toBe(true);
     expect(triggerViews(r).find((v) => v.id === "custom_1")!.confidence).toBe("inferred");
+  });
+});
+
+describe("free-form action editor", () => {
+  const start = () => addTrigger(gen({ seed: 2, mission: "hostage", faction: "militia" }));
+  const actionsOf = (r: GenerateResult, id = "custom_1") => triggersOf(r).find((t) => t.id === id)!.actions;
+
+  it("adds, edits, moves and removes actions, staying valid", () => {
+    let r = addAction(start(), "custom_1", "message", { message: "Hello" });
+    r = addAction(r, "custom_1", "setVar", { id: "phase", value: "2" }, 1500);
+    valid(r);
+    expect(actionsOf(r)).toEqual([
+      { delay: 0, gameEvent: { eventId: 25, type: 3, message: "Hello" } },
+      { delay: 1500, gameEvent: { eventId: 45, id: "phase", value: 2 } },
+    ]);
+    r = moveAction(r, "custom_1", 1, -1);
+    expect(actionsOf(r).map((a) => a.gameEvent.eventId)).toEqual([45, 25]);
+    r = editAction(r, "custom_1", 1, { fields: { message: "[color=red]Go[/color]" }, delay: 3000 });
+    expect(actionsOf(r)[1]).toEqual({ delay: 3000, gameEvent: { eventId: 25, type: 3, message: "[color=red]Go[/color]" } });
+    // Changing what it does keeps fields of the same name and kind (message -> message).
+    expect(() => editAction(r, "custom_1", 1, { action: "chatMessage" })).toThrow(/isn't proven/);
+    r = removeAction(r, "custom_1", 0);
+    valid(r);
+    expect(actionsOf(r)).toHaveLength(1);
+    const v = triggerViews(r).find((x) => x.id === "custom_1")!.actions[0]!;
+    expect(v).toMatchObject({ key: "message", values: { message: "[color=red]Go[/color]" }, delay: 3000 });
+    expect(() => moveAction(r, "custom_1", 0, 1)).toThrow(/last action/);
+    expect(() => removeAction(r, "custom_1", 5)).toThrow(/no action 6/);
+  });
+
+  it("checks links and required fields like the rest of the validator", () => {
+    let r = start();
+    expect(() => addAction(r, "custom_1", "runTrigger")).toThrow(/needs Trigger/);
+    r = addAction(r, "custom_1", "runTrigger", { id: "nowhere" });
+    expect(validateOperation(r.envelope, r.analysis, r.placements, r.spawnPoints).join()).toMatch(/missing trigger "nowhere"/);
+    r = editAction(r, "custom_1", 0, { fields: { id: "custom_1" } });
+    valid(r);
+    expect(() => editAction(r, "custom_1", 0, { delay: -1 })).toThrow(/0 or more/);
+    expect(() => addAction(r, "custom_1", "client20")).toThrow(/isn't proven/);
+  });
+
+  it("a hand-made spawn snaps to a reachable floor and becomes a spawn point", () => {
+    const r0 = start();
+    const near = r0.spawnPoints[0] ?? { x: r0.envelope.data.player.position.x + 300, y: r0.envelope.data.player.position.y };
+    const r = addAction(r0, "custom_1", "createObject", { type: "crate", position: `${near.x + 7}, ${near.y - 200}`, object: '{"crateType":"ammo"}' });
+    valid(r);
+    const g = actionsOf(r)[0]!.gameEvent as unknown as Record<string, unknown> & { position: { x: number; y: number } };
+    expect(g).toMatchObject({ eventId: 21, type: "crate", crateType: "ammo" });
+    expect(r.spawnPoints.some((sp) => sp.x === g.position.x && sp.y === g.position.y)).toBe(true);
+    const v = triggerViews(r).find((x) => x.id === "custom_1")!.actions[0]!;
+    expect(v.values).toEqual({ type: "crate", position: g.position, object: { crateType: "ammo" } });
+    // Taking it out takes its spawn point too.
+    const out = removeAction(r, "custom_1", 0);
+    expect(out.spawnPoints.length).toBe(r0.spawnPoints.length);
+    expect(() => addAction(r0, "custom_1", "createObject", { type: "crate", position: "999999, 999999" })).toThrow(/No floor/);
+    expect(() => addAction(r0, "custom_1", "createObject", { type: "crate", position: "0, 0", object: "[1]" })).toThrow(/JSON object/);
   });
 });
