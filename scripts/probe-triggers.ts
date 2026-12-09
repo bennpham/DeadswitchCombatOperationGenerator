@@ -38,6 +38,20 @@ const probes: { file: string; title: string; check: string[]; params: Partial<Ge
       "Further on, 'Zone 2: you see this every time you enter.' shows (Zone 2 in bold), and again each time you leave and re-enter.",
     ],
   },
+  {
+    file: "probe_trigger_ambush_zone",
+    title: "Probe Ambush Zone",
+    params: { mission: "hostage", faction: "militia", ambushes: 0, reinforcements: "off" },
+    edit: (r) => {
+      const own = addRecipe(r, "ambush_zone", { size: 3 }, ahead(r, 900));
+      return addRecipe(own, "ambush_zone", { enemies: "chickens", size: 4, message: "[color=red]Bawk![/color]" }, ahead(r, 1800));
+    },
+    check: [
+      "Walking into the first zone shows 'Contact! Ambush!' and 3 militia soldiers come hunting from out of sight.",
+      "Walking into the second zone shows 'Bawk!' in red and 4 chickens come for you.",
+      "Neither zone fires a second time.",
+    ],
+  },
 ];
 
 for (const probe of probes) {

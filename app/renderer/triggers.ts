@@ -52,7 +52,7 @@ function addBox(picked: Vec2 | null, h: AdvancedHandlers): HTMLElement {
     : el("span", {}, "where it fits on the route (or click the preview to pick a point)");
 
   const box = el("div", { class: "recipe-box" },
-    row("Add", picker),
+    row("Recipe", picker),
     el("p", { class: "hint group-note" }, recipe.help),
     ...recipe.params.map((p) => paramRow(recipe, p, values)),
     el("div", { class: "recipe-add" }, add, el("span", { class: "hint" }, " ", where)),

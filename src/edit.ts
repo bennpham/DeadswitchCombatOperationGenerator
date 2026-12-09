@@ -274,6 +274,7 @@ function waveNote(kind: WaveKind, t: Trigger): string | undefined {
   if (kind === "ambush") return "Spawns when a player walks into its zone.";
   if (kind === "vip") return t.event.eventId === null ? "Spawns when a player reaches the VIP." : "Spawns when the VIP is first shot.";
   if (kind === "hostage" || kind === "bomb") return "Spawns when the objective is used or reached.";
+  if (t.id.startsWith("recipe_")) return "Added by hand: see Triggers for when it spawns.";
   return undefined;
 }
 

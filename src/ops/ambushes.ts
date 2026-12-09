@@ -53,24 +53,7 @@ export function buildAmbushes(ctx: BuildContext, faction: EnemyFaction, count: n
     if (!zoneSpot) break;
     const at = { x: zoneSpot.x, y: zoneSpot.surfaceY };
 
-    const spots: Spot[] = [];
-    const wanted = ctx.difficulty >= 3 ? 2 : 1;
-    for (const ring of RINGS) {
-      while (spots.length < wanted) {
-        const spot = placer.place({
-          group: "ambush-spawn",
-          spacing: 500,
-          near: { point: at, distance: ring.max },
-          awayFrom: [
-            { point: at, distance: ring.min },
-            { point: spawn, distance: spawnSafeRadius(ctx) },
-          ],
-        });
-        if (!spot) break;
-        spots.push(spot);
-      }
-      if (spots.length > 0) break;
-    }
+    const spots = ambushSpawnSpots(ctx, at, ctx.difficulty >= 3 ? 2 : 1);
     if (spots.length === 0) continue;
 
     const zone = addFloorZone(ctx, "", zoneSpot.x, zoneSpot.surfaceY);
@@ -88,4 +71,30 @@ export function buildAmbushes(ctx: BuildContext, faction: EnemyFaction, count: n
     summary.soldiers += size;
   }
   return summary;
+}
+
+/**
+ * Where an ambush squad comes from: up to `wanted` spots 900-1500 px from the zone (700-1900 if
+ * none fit), out of sight but close enough to hit fast, and clear of the player start.
+ */
+export function ambushSpawnSpots(ctx: BuildContext, at: Vec2, wanted: number): Spot[] {
+  const spawn = { x: ctx.spawn.x, y: ctx.spawn.y };
+  const spots: Spot[] = [];
+  for (const ring of RINGS) {
+    while (spots.length < wanted) {
+      const spot = ctx.placer.place({
+        group: "ambush-spawn",
+        spacing: 500,
+        near: { point: at, distance: ring.max },
+        awayFrom: [
+          { point: at, distance: ring.min },
+          { point: spawn, distance: spawnSafeRadius(ctx) },
+        ],
+      });
+      if (!spot) break;
+      spots.push(spot);
+    }
+    if (spots.length > 0) break;
+  }
+  return spots;
 }

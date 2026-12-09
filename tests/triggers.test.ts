@@ -107,4 +107,17 @@ describe("recipes", () => {
     expect(() => add(r, "message_zone", { nope: 1 })).toThrow('has no "nope"');
     expect(() => add(r, "nope")).toThrow('Unknown recipe "nope"');
   });
+
+  it("an ambush zone brings the chosen enemies, as many as asked", () => {
+    const r = gen({ seed: 5, mission: "hostage", faction: "militia", ambushes: 0 });
+    const after = add(r, "ambush_zone", { enemies: "zombies", size: 5 });
+    valid(after);
+    const t = triggersOf(after).find((x) => x.id === "recipe_ambush_zone_1")!;
+    const spawns = t.actions.filter((a) => a.gameEvent.eventId === 21);
+    expect(spawns).toHaveLength(5);
+    expect(spawns.every((a) => typeof a.gameEvent.zombieType === "string")).toBe(true);
+    expect(after.summary.mix).toBeDefined();
+    expect(advancedView(after).groups.find((g) => g.id === "trigger:recipe_ambush_zone_1")?.units).toHaveLength(5);
+    expect(() => add(r, "ambush_zone", { size: 0 })).toThrow("How many must be 1-12");
+  });
 });

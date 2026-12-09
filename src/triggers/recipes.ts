@@ -3,6 +3,7 @@
 // point picked on the preview), and is built only from the typed builders, so the result passes
 // the validator. Each recipe has a probe op in scripts/probe-triggers.ts to playtest.
 
+import { ENEMY_FACTIONS, type EnemyFaction } from "../catalog/factions";
 import { IdGen } from "../core/ids";
 import type { Rng } from "../core/rng";
 import type { Vec2 } from "../core/types";
@@ -12,7 +13,8 @@ import { nearestReachableSpot } from "../map/pick";
 import { Placer, type Spot } from "../map/placement";
 import { type BuildContext, depthWeight } from "../ops/context";
 import { Act, type Trigger, manualTrigger } from "../ops/triggers";
-import { ZONE, addFloorZone } from "../ops/waves";
+import { ambushSpawnSpots } from "../ops/ambushes";
+import { ZONE, addFloorZone, waveActions } from "../ops/waves";
 import { RECIPE_PREFIX } from "./view";
 
 /** How far (map px) from a reachable floor a picked point may be. */
@@ -62,6 +64,27 @@ export interface Recipe {
   build(rc: RecipeContext): void;
 }
 
+// --- Shared parameters -----------------------------------------------------------
+
+/** Who a wave brings: the op's own enemies, or any faction (mixing works, PLAN.md M3). */
+const ENEMIES_PARAM: RecipeParam = {
+  key: "enemies",
+  label: "Enemies",
+  kind: "choice",
+  default: "own",
+  choices: [{ id: "own", label: "The op's enemies" }, ...ENEMY_FACTIONS.map((f) => ({ id: f.id, label: f.label }))],
+};
+
+const sizeParam = (fallback: number, max = 12): RecipeParam => ({ key: "size", label: "How many", kind: "number", default: fallback, min: 1, max, integer: true });
+
+/** The faction a wave is drawn from (the op's own when "own"). */
+function waveFaction(r: GenerateResult, choice: ParamValue): EnemyFaction {
+  const id = choice === "own" ? r.summary.faction : String(choice);
+  const f = ENEMY_FACTIONS.find((x) => x.id === id);
+  if (!f) throw new Error(`Unknown enemies "${id}"`);
+  return f;
+}
+
 // --- Recipes ---------------------------------------------------------------------
 
 const messageZone: Recipe = {
@@ -79,7 +102,29 @@ const messageZone: Recipe = {
   },
 };
 
-export const RECIPES: readonly Recipe[] = [messageZone];
+const ambushZone: Recipe = {
+  id: "ambush_zone",
+  label: "Ambush zone",
+  help: "When a player walks into the zone, a squad spawns out of sight close by and comes hunting.",
+  group: "Enemies",
+  spawns: true,
+  params: [
+    ENEMIES_PARAM,
+    sizeParam(3),
+    { key: "message", label: "Message", kind: "text", default: "[color=orange]Contact! Ambush![/color]" },
+  ],
+  build({ r, ctx, spot, triggerId, values }) {
+    const spots = ambushSpawnSpots(ctx, { x: spot.x, y: spot.surfaceY }, 2);
+    if (spots.length === 0) throw new Error("No room for an ambush squad near there; pick a point with more floor around it");
+    addFloorZone(ctx, triggerId, spot.x, spot.surfaceY);
+    const faction = waveFaction(r, values.enemies!);
+    ctx.triggers.push(
+      manualTrigger(triggerId, [Act.message(String(values.message)), ...waveActions(ctx, faction, spots, Number(values.size), "ambush", 300)], { once: true }),
+    );
+  },
+};
+
+export const RECIPES: readonly Recipe[] = [messageZone, ambushZone];
 
 // --- Adding one ------------------------------------------------------------------
 
