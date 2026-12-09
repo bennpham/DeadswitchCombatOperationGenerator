@@ -9,6 +9,7 @@ import type { Placement, SpawnPoint } from "./ops/context";
 import { type Trigger, isSpawnAction } from "./ops/triggers";
 import { NO_SPAWNS_MODES, SPAWN_TRIGGER_MODES, isValidHealthMult } from "./generate";
 import { KNOWN_WEATHER_VALUES } from "./ops/environment";
+import { checkTriggers, isBuiltInTrigger } from "./triggers/check";
 
 const FIXED_LENGTHS: Record<string, Record<string, number>> = {
   flags: { domination: 3, capture_the_flag: 2, headquarters: 3, frontline: 5 },
@@ -68,7 +69,7 @@ export function validateOperation(
   for (const o of map.objects) {
     for (const key of TRIGGER_LINKS) {
       const ref = o[key];
-      if (typeof ref === "string" && !ref.startsWith("universal_") && !triggerIds.has(ref)) {
+      if (typeof ref === "string" && !isBuiltInTrigger(ref) && !triggerIds.has(ref)) {
         err(`object ${o.id}.${key} -> missing trigger "${ref}"`);
       }
     }
@@ -117,14 +118,9 @@ export function validateOperation(
     }
   }
 
-  // Triggers that watch an object (e.g. the VIP being damaged) point at one that exists.
-  const objectIds = new Set(map.objects.map((o) => o.id));
-  for (const tr of triggers) {
-    const watched = tr.event.id;
-    if (typeof watched === "string" && !watched.startsWith("{") && !objectIds.has(watched)) {
-      err(`trigger ${tr.id} watches missing object "${watched}"`);
-    }
-  }
+  // Every trigger enum is known (no ❓), and every link a trigger makes resolves: triggers,
+  // objects (watched or acted on), objectives and variables.
+  for (const problem of checkTriggers(map).errors) err(problem);
 
   // Spawned by triggers: known items, enemy team rules, and a position on a reachable floor.
   for (const sp of spawnPoints) {
@@ -199,4 +195,9 @@ function itemIds(o: MapObject): string[] {
     if (typeof v === "string" && v !== "none") ids.push(v);
   }
   return ids;
+}
+
+/** Trigger enums the op uses that are inferred, not yet proven in game (🟡). Not errors: the app shows them. */
+export function triggerWarnings(env: Envelope): string[] {
+  return checkTriggers(env.data.map).warnings;
 }
