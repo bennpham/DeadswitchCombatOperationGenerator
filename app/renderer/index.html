@@ -12,15 +12,39 @@
     color-scheme: dark;
   }
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.4 system-ui, sans-serif; }
+  /* App layout: the header on top, then two columns that scroll on their own, so the preview
+     stays in view while a long Advanced list scrolls. */
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.4 system-ui, sans-serif; display: flex; flex-direction: column; height: 100vh; }
   header { display: flex; align-items: baseline; gap: 12px; padding: 12px 18px; border-bottom: 1px solid var(--line); }
   header h1 { margin: 0; font-size: 18px; letter-spacing: .02em; }
   header .version { color: var(--dim); font-size: 12px; }
   header .game { margin-left: auto; display: flex; gap: 8px; align-items: baseline; color: var(--dim); font-size: 12px; min-width: 0; }
   header .game span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 520px; }
   header .game button { width: auto; padding: 3px 9px; font-size: 12px; }
-  main { display: grid; grid-template-columns: 330px 1fr; min-height: calc(100vh - 50px); }
-  form { padding: 14px 16px 24px; border-right: 1px solid var(--line); background: var(--panel); overflow-y: auto; }
+  main { display: grid; grid-template-columns: 330px 1fr; grid-template-rows: minmax(0, 1fr); flex: 1; min-height: 0; }
+  main.wide { grid-template-columns: 480px 1fr; }
+  aside { border-right: 1px solid var(--line); background: var(--panel); overflow-y: auto; min-width: 0; }
+  #form, #advanced { padding: 12px 16px 24px; }
+  .tabs { display: flex; gap: 4px; padding: 10px 16px 0; border-bottom: 1px solid var(--line); }
+  .tabs button { width: auto; border-radius: 6px 6px 0 0; border-bottom: none; background: none; color: var(--dim); padding: 6px 16px; margin-bottom: -1px; }
+  .tabs button.active { background: var(--panel); color: var(--accent); border-color: var(--line); border-bottom: 1px solid var(--panel); }
+  .tabs .badge { margin-left: 6px; font-size: 11px; color: var(--accent); }
+  .adv-intro { margin: 0 0 10px; }
+  .group-note { margin: 2px 0 6px; }
+  details.unit { border: 1px solid var(--line); border-radius: 4px; margin: 0 0 4px; background: var(--panel); }
+  details.unit > summary { display: flex; align-items: center; gap: 8px; cursor: pointer; padding: 4px 6px; list-style: none; }
+  details.unit > summary::-webkit-details-marker { display: none; }
+  details.unit > summary::before { content: "▸"; color: var(--dim); font-size: 10px; }
+  details.unit[open] > summary::before { content: "▾"; }
+  details.unit > summary:hover { background: #ffffff08; }
+  .unit-name { white-space: nowrap; }
+  .unit-facts { color: var(--dim); font-size: 12px; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .unit-actions { display: flex; gap: 4px; }
+  button.icon { width: auto; padding: 0 7px; font-size: 13px; line-height: 20px; background: none; }
+  button.icon:hover:not(:disabled) { border-color: var(--accent); }
+  .unit-body { padding: 6px 8px 2px; border-top: 1px solid var(--line); }
+  .check { display: flex; }
+  .check input { width: auto; }
   details.section { border: 1px solid var(--line); border-radius: 6px; margin: 0 0 10px; background: var(--bg); }
   details.section > summary { cursor: pointer; user-select: none; padding: 8px 10px; color: var(--accent); font-size: 12px; text-transform: uppercase; letter-spacing: .08em; }
   details.section > summary:hover { background: #ffffff08; }
@@ -45,7 +69,7 @@
   button.primary { background: var(--accent); border-color: var(--accent); color: #15110a; font-weight: 600; }
   button:disabled { opacity: .5; cursor: default; }
   .hint { color: var(--dim); font-size: 12px; margin: 4px 0 0; }
-  section { padding: 14px 18px; min-width: 0; }
+  section { padding: 14px 18px; min-width: 0; overflow-y: auto; }
   #status { min-height: 20px; margin-bottom: 8px; }
   #status.error { color: var(--bad); white-space: pre-wrap; }
   #status.ok { color: var(--good); }
@@ -60,7 +84,7 @@
   .legend span.box::before { border-radius: 0; background: color-mix(in srgb, var(--c) 20%, transparent); border: 1px dashed var(--c); }
   .legend span.line::before { border-radius: 0; height: 3px; vertical-align: 3px; border: none; }
   pre { background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 10px 12px; overflow-x: auto; margin: 0 0 10px; font: 12.5px/1.5 ui-monospace, Consolas, monospace; }
-  @media (max-width: 800px) { main { grid-template-columns: 1fr; } form { border-right: none; border-bottom: 1px solid var(--line); } }
+  @media (max-width: 800px) { main, main.wide { grid-template-columns: 1fr; grid-template-rows: none; overflow-y: auto; } aside, section { overflow: visible; } aside { border-right: none; border-bottom: 1px solid var(--line); } }
 </style>
 </head>
 <body>
@@ -69,7 +93,12 @@
   <span class="version" id="version"></span>
   <div class="game"><span id="game-path" title="Where the maps are read from (read-only)"></span><button type="button" id="pick-game">Game folder…</button></div>
 </header>
-<main>
+<main id="main">
+  <aside>
+  <div class="tabs" role="tablist">
+    <button type="button" id="tab-basic" role="tab" class="active">Basic</button>
+    <button type="button" id="tab-advanced" role="tab" title="What was rolled, unit by unit, to hand-edit">Advanced<span class="badge" id="edits-badge"></span></button>
+  </div>
   <form id="form" autocomplete="off" novalidate>
     <details class="section" id="sec-mission" open>
       <summary>Mission</summary>
@@ -110,6 +139,8 @@
     </details>
     <button type="button" id="reset" class="reset">Reset options</button>
   </form>
+  <div id="advanced" hidden></div>
+  </aside>
   <section>
     <div class="generate-bar">
       <label class="seed-field" title="The same seed and options make the same operation">Seed
@@ -127,6 +158,8 @@
       <button type="button" id="download-svg" disabled>Save preview…</button>
       <button type="button" id="copy-cli" disabled title="The npm run gen command that makes this op (for the command-line tool)">Copy CLI command</button>
       <button type="button" id="show-saved" hidden>Show in folder</button>
+      <button type="button" id="undo" disabled title="Undo the last hand edit (Ctrl+Z)">Undo</button>
+      <button type="button" id="revert" disabled title="Back to the op as generated (undoable)">Revert edits</button>
       <label>Zoom <select id="zoom"><option value="fit">Fit</option><option value="1" selected>100%</option><option value="2">200%</option></select></label>
     </div>
     <div id="preview"></div>

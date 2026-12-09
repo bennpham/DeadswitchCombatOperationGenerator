@@ -24,7 +24,8 @@ import type { PlaceOptions, Spot } from "../map/placement";
 
 export type EnemyRole = "rifleman" | "cqb" | "heavy" | "marksman" | "rocketeer";
 
-const SKILL: Record<Difficulty, [number, number]> = { 1: [1, 2], 2: [2, 2], 3: [2, 3], 4: [3, 4], 5: [4, 5] };
+/** Bot skill range per difficulty (also used for units added by hand, src/edit.ts). */
+export const ENEMY_SKILL: Record<Difficulty, [number, number]> = { 1: [1, 2], 2: [2, 2], 3: [2, 3], 4: [3, 4], 5: [4, 5] };
 const COUNT_SCALE: Record<Difficulty, number> = { 1: 0.6, 2: 0.8, 3: 1, 4: 1.25, 5: 1.5 };
 
 /** Px of reachable floor per regular enemy at difficulty 3 (Warehouse ~30k px -> ~15 enemies). */
@@ -49,6 +50,8 @@ export function spawnSafeRadius(ctx: BuildContext): number {
 }
 
 type Fields = Record<string, unknown> & { type: string };
+/** What building one unit needs (no placement): the build context, or a hand edit (src/edit.ts). */
+export type UnitContext = Pick<BuildContext, "rng" | "difficulty">;
 
 /** Which FLOOR_OFFSET a faction's units stand at (chickens are animals, the rest characters). */
 export function unitOffset(faction: EnemyFaction): OffsetKind {
@@ -56,20 +59,20 @@ export function unitOffset(faction: EnemyFaction): OffsetKind {
 }
 
 /** One regular unit of the faction in a role, without id/position/behaviour. */
-export function enemyFields(ctx: BuildContext, faction: EnemyFaction, role: EnemyRole): Fields {
+export function enemyFields(ctx: UnitContext, faction: EnemyFaction, role: EnemyRole): Fields {
   const { rng, difficulty } = ctx;
   switch (faction.kind) {
     case "soldiers":
       return soldierFields(ctx, faction, role);
     case "zombies":
-      return { ...zombie(rng.pick(ZOMBIE_ROLE_TYPES[role])), botSkill: rng.int(...SKILL[difficulty]), bCanInvestigate: true };
+      return { ...zombie(rng.pick(ZOMBIE_ROLE_TYPES[role])), botSkill: rng.int(...ENEMY_SKILL[difficulty]), bCanInvestigate: true };
     case "chickens":
-      return { ...(role === "heavy" ? rooster(difficulty) : chicken()), botSkill: rng.int(...SKILL[difficulty]) };
+      return { ...(role === "heavy" ? rooster(difficulty) : chicken()), botSkill: rng.int(...ENEMY_SKILL[difficulty]) };
   }
 }
 
 /** The faction's heavy unit: a juggernaut, a zombie juggernaut or a rooster. */
-export function enemyHeavy(ctx: BuildContext, faction: EnemyFaction): Fields {
+export function enemyHeavy(ctx: UnitContext, faction: EnemyFaction): Fields {
   switch (faction.kind) {
     case "soldiers":
       return structuredClone(JUGGERNAUT) as unknown as Fields;
@@ -81,7 +84,7 @@ export function enemyHeavy(ctx: BuildContext, faction: EnemyFaction): Fields {
 }
 
 /** The faction's boss: the alpha juggernaut, the Abomination or the Big Rooster. */
-function enemyBoss(ctx: BuildContext, faction: EnemyFaction): Fields {
+export function enemyBoss(ctx: UnitContext, faction: EnemyFaction): Fields {
   switch (faction.kind) {
     case "soldiers":
       return structuredClone(ALPHA_JUGGERNAUT) as unknown as Fields;
@@ -101,13 +104,13 @@ function unitLabel(fields: Fields, fallback: string): string {
 }
 
 /** A faction soldier's fields, without id/position/behaviour. */
-function soldierFields(ctx: BuildContext, faction: EnemyFaction, role: EnemyRole): Fields {
+function soldierFields(ctx: UnitContext, faction: EnemyFaction, role: EnemyRole): Fields {
   const { rng, difficulty } = ctx;
   const fields: Record<string, unknown> & { type: string } = {
     type: "character",
     team: 1,
     bBot: true,
-    botSkill: rng.int(...SKILL[difficulty]),
+    botSkill: rng.int(...ENEMY_SKILL[difficulty]),
     avatar: { ...faction.avatar, facewear: rng.pick(ENEMY_FACEWEAR) },
     inventory: soldierInventory(ctx, faction, role),
   };
@@ -212,7 +215,7 @@ export function buildEnemies(ctx: BuildContext, faction: EnemyFaction, reserved 
   return summary;
 }
 
-function soldierInventory(ctx: BuildContext, faction: EnemyFaction, role: EnemyRole) {
+function soldierInventory(ctx: UnitContext, faction: EnemyFaction, role: EnemyRole) {
   const { rng } = ctx;
   const pool = (cat: keyof EnemyFaction["weapons"], fallback: keyof EnemyFaction["weapons"] = "rifle") =>
     rng.pick(faction.weapons[cat] ?? faction.weapons[fallback] ?? ["ak47"]);

@@ -39,10 +39,11 @@ src/
                loadout.ts, enemies.ts, pickups.ts
   validate.ts  invariants (see Verification)
   generate.ts  generateOperation(params, seed) → envelope object  (pure, no I/O)
+  edit.ts      hand edits to a generated op (the app's Advanced tab): view, edit, retype, remove, duplicate
 cli/gen.ts     npx tsx cli/gen.ts --map map_warehouse --mission hostage --difficulty 3 --seed 123 --out out/
 app/main/      Electron main: finds the install (Steam libraries), reads its maps (read-only), settings, Save As
 app/preload/   window.api over IPC (sandboxed)
-app/renderer/  index.html + main.ts: params form, Generate, SVG preview, briefing, save
+app/renderer/  index.html + main.ts: params form, Generate, SVG preview, briefing, save; advanced.ts: the Advanced tab
 scripts/       scan-game.mjs (reads the game folder → catalog/*.generated.ts), smoke.mjs
 tests/         vitest
 docs/          FORMAT.md, IDEAS.md, PLAN.md, OPEN_QUESTIONS.md
@@ -134,6 +135,13 @@ Done (2026-12-07). First a local web page (`npm run web`), then turned into an E
 - **Generation runs in the window** with the same pure `src/` core; the op's `gameVersion` is the installed game's. The options, defaults and checks live in `src/options.ts` (`parseOptions`, `cliCommand`, `mapForSeed`), and the briefing and preview markers live in `src/describe.ts`. Both are shared with `cli/gen.ts`, so a seed plus options gives the same op in both. The page prints the matching CLI command.
 - Preview: the CLI's SVG inline, centred on the player's start, with zoom (fit, 100%, 200%) and a legend. Saves: the op `.json` and the preview `.svg` through Save As (last folder remembered, default Downloads), then **Show in folder**. Options are remembered in localStorage.
 - `app/renderer/tsconfig.json` type-checks the window code with DOM types (part of `npm run typecheck`). Checked by driving the built and the packaged app over the DevTools protocol: it finds the install, generates, has no Node in the window, and refuses unknown map ids; the CLI command reproduces the same op. `tests/game.test.ts` covers the folder reader on a fake install.
+- **Advanced tab** (2026-12-08): what the op rolled, unit by unit, to hand-edit. It covers the player loadout, the VIP, enemies at the start, each ambush and reinforcement wave, and the allies. Each unit can change type, weapons, grenade, skill, health × and hold position, and can be duplicated or removed. The type list covers soldier roles, juggernaut, alpha, the zombie types, the zombie juggernaut, the Abomination, chicken, rooster and big rooster for enemies; operator, juggernaut and alpha for allies. The core is `src/edit.ts` (pure): each edit returns a new result, so the app has Undo and Revert. The validator runs after each edit and rejects one that breaks an invariant.
+  - Nothing moves. A duplicate goes onto the original's floor at the same offset, or into the same trigger spawn point. A type change to a chicken (or back) moves the unit to the new type's height, with a new placement offset or spawn point.
+  - Edits change that op only. Save writes it as `…_edited.json`, Generate asks before throwing the edits away, the briefing counts them, and the CLI command remakes the op without them.
+  - Choices stay with what's proven: weapons from the catalog (alphabetical by category), enemy grenades frag/molotov/smoke (seen on characters), and the VIP's melee from the generator's own list.
+  - **Briefing:** when edits mix families (soldiers with zombies or chickens), the Enemies and Waves lines count each kind (`summary.mix`); an unedited op briefs as before.
+  - **Looks:** soldiers and operator allies can wear any faction's or squad's outfit (enemy factions Militia, Spetsnaz, OPFOR; ally factions Delta, GSG9, GIGN; all editor-written avatars). Only the clothes change; a later soldier role change keeps the look and draws that faction's weapons.
+  - **Verified in game** (user playtest, 2026-12-08, `scripts/probe-edits.ts`): juggernaut and alpha *allies* (the enemy presets on team 0) load and fight on the player's side. Soldiers, zombies and chickens mixed in one op load and all come for the player, both placed at the start and spawned by triggers. Soldiers dressed in another faction's look load and fight as enemies; the outfits weren't told apart by eye in play.
 - Not done (ideas): per-layer toggles in the preview, "re-roll part" buttons.
 
 ### Custom and Workshop maps (planned, researched 2026-12-07)

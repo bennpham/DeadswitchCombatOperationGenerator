@@ -9,7 +9,7 @@ import { type EnemyRole, enemyFields, enemyHeavy, unitOffset } from "./enemies";
 import { Act, type TriggerAction, sensorZone } from "./triggers";
 
 /** Gap between soldiers coming out of the same spawn point. */
-const STAGGER_MS = 900;
+export const STAGGER_MS = 900;
 /** Sensor box size: about a room wide, a bit taller than a character. */
 export const ZONE = { width: 420, height: 260 };
 /** Chance that a wave (one reinforcement wave or one ambush squad) brings a juggernaut (or the faction's heavy). */

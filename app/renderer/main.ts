@@ -5,12 +5,14 @@ import { ENEMY_FACTIONS } from "../../src/catalog/factions";
 import { GAME_VERSION } from "../../src/catalog/items.generated";
 import type { DscMap } from "../../src/core/types";
 import { operationFileName, previewMarkers, previewTitle, summaryLines } from "../../src/describe";
+import { advancedView, duplicateUnit, editPlayer, editUnit, removeUnit } from "../../src/edit";
 import { type GenerateResult, generateOperation } from "../../src/generate";
 import { MAX_AMBUSHES } from "../../src/ops/ambushes";
 import { OPTION_CHOICES, OPTION_DEFAULTS, type OptionKey, type OptionValues, cliCommand, mapForSeed, parseOptions } from "../../src/options";
 import { renderSvg } from "../../src/preview/svg";
 import { validateOperation } from "../../src/validate";
 import type { GameInfo, MapEntry, RendererApi } from "../shared/ipc";
+import { renderAdvanced } from "./advanced";
 
 declare global {
   interface Window {
@@ -22,6 +24,8 @@ const api = window.api;
 const STORAGE_KEY = "dsc-opgen-options";
 /** Ids of the form sections the user has opened or closed away from the page's default. */
 const SECTIONS_KEY = "dsc-opgen-closed-sections";
+/** Which tab of the left panel is showing ("basic" or "advanced"). */
+const TAB_KEY = "dsc-opgen-tab";
 const OPTION_KEYS = Object.keys(OPTION_DEFAULTS) as OptionKey[];
 
 const LABELS: Record<string, Record<string, string>> = {
@@ -56,8 +60,15 @@ const seedInput = $<HTMLInputElement>("seed");
 const mapCache = new Map<string, DscMap>();
 let game: GameInfo | null = null;
 let maps: MapEntry[] = [];
+/** The op on screen (hand edits included); null when generating failed. */
 let last: { result: GenerateResult; svg: string; options: OptionValues } | null = null;
 let lastSaved: string | null = null;
+/** The op as generated, before hand edits (Revert goes back to it). */
+let original: GenerateResult | null = null;
+/** Results before each hand edit, for Undo. */
+let undoStack: GenerateResult[] = [];
+/** The result last saved as an op file (so Generate only asks when edits would be lost). */
+let savedResult: GenerateResult | null = null;
 
 void start();
 
@@ -82,24 +93,42 @@ async function start(): Promise<void> {
     seedInput.value = String(randomSeed());
   });
   $("new").addEventListener("click", () => {
+    if (!confirmDiscard()) return;
     seedInput.value = String(randomSeed());
-    void run();
+    void run(true);
+  });
+  $("tab-basic").addEventListener("click", () => showTab("basic"));
+  $("tab-advanced").addEventListener("click", () => showTab("advanced"));
+  $("undo").addEventListener("click", undo);
+  $("revert").addEventListener("click", () => {
+    if (original && last && last.result !== original) applyEdit(() => original!, "Reverted to the op as generated");
+  });
+  document.addEventListener("keydown", (e) => {
+    const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement || e.target instanceof HTMLTextAreaElement;
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === "z" && !typing && undoStack.length > 0) {
+      e.preventDefault();
+      undo();
+    }
   });
   $("reset").addEventListener("click", () => {
     writeForm(OPTION_DEFAULTS);
     saveOptions();
   });
   $("download").addEventListener("click", () => {
-    if (last) void save(`${operationFileName(last.result.summary)}.json`, JSON.stringify(last.result.envelope), "json");
+    if (last) void save(`${fileBase(last.result)}.json`, JSON.stringify(last.result.envelope), "json", last.result);
   });
   $("download-svg").addEventListener("click", () => {
-    if (last) void save(`${operationFileName(last.result.summary)}.svg`, last.svg, "svg");
+    if (last) void save(`${fileBase(last.result)}.svg`, last.svg, "svg");
   });
   $("show-saved").addEventListener("click", () => {
     if (lastSaved) void api.showInFolder(lastSaved);
   });
   $("copy-cli").addEventListener("click", () => {
-    if (last) void navigator.clipboard.writeText(cliCommand(last.options, last.result.summary.seed)).then(() => setStatus("CLI command copied.", "ok"));
+    if (!last) return;
+    const edited = Boolean(last.result.summary.edits);
+    void navigator.clipboard
+      .writeText(cliCommand(last.options, last.result.summary.seed))
+      .then(() => setStatus(edited ? "CLI command copied. It remakes the op as generated, without your hand edits." : "CLI command copied.", "ok"));
   });
   $("pick-game").addEventListener("click", () => {
     void api.pickGameFolder().then((r) => {
@@ -111,6 +140,8 @@ async function start(): Promise<void> {
   });
   $<HTMLSelectElement>("zoom").addEventListener("change", applyZoom);
   syncRelevance();
+  showTab(localStorage.getItem(TAB_KEY) === "advanced" ? "advanced" : "basic");
+  drawAdvanced();
 
   if (game) await run();
   else {
@@ -134,7 +165,8 @@ function setGame(g: GameInfo | null): void {
   setBusy(false);
 }
 
-async function run(): Promise<void> {
+async function run(confirmed = false): Promise<void> {
+  if (!confirmed && !confirmDiscard()) return;
   const options = activeOptions();
   for (const key of OPTION_KEYS) field(key).closest(".row")?.classList.remove("invalid");
   const parsed = parseOptions(options);
@@ -150,6 +182,7 @@ async function run(): Promise<void> {
   }
   if (!/^\s*-?\d+\s*$/.test(seedInput.value) || !Number.isSafeInteger(seed)) problems.push("Seed must be a whole number");
   if (!game) problems.push('Choose the game folder first ("Game folder…", top right)');
+  if (!parsed.ok) showTab("basic");
   if (problems.length > 0 || !parsed.ok || !game) return setStatus(problems.join("\n"), "error");
 
   setBusy(true);
@@ -168,34 +201,123 @@ async function run(): Promise<void> {
       gameVersion: game.version,
     });
     const errors = validateOperation(result.envelope, result.analysis, result.placements, result.spawnPoints);
-    const svg = renderSvg(result.envelope.data.map, result.analysis, {
-      markers: previewMarkers(result),
-      playerSpawn: result.envelope.data.player.position,
-      title: previewTitle(result.summary),
-    });
-    preview.innerHTML = svg;
-    applyZoom();
-    centerOn(result.envelope.data.map.bounds, result.envelope.data.player.position);
-    summary.textContent = summaryLines(result.summary).join("\n");
+    undoStack = [];
+    savedResult = null;
     if (errors.length > 0) {
+      display(result, options, false);
       last = null;
+      original = null;
       setStatus(`Seed ${seed} on ${mapId} failed validation (please report it):\n  ${errors.join("\n  ")}`, "error");
     } else {
-      last = { result, svg, options };
+      original = result;
+      display(result, options, false);
       setStatus(`${result.summary.name} ready.`, "ok");
     }
   } catch (err) {
     last = null;
+    original = null;
+    undoStack = [];
     setStatus(`Seed ${seed}: ${(err as Error).message}. Try another seed or map.`, "error");
   } finally {
+    drawAdvanced();
     setBusy(false);
   }
 }
 
-async function save(name: string, text: string, kind: "json" | "svg"): Promise<void> {
+/** Show an op: preview (keeping the view where it was, for edits), briefing and Advanced tab. */
+function display(result: GenerateResult, options: OptionValues, keepView: boolean): void {
+  const svg = renderSvg(result.envelope.data.map, result.analysis, {
+    markers: previewMarkers(result),
+    playerSpawn: result.envelope.data.player.position,
+    title: previewTitle(result.summary),
+  });
+  const { scrollLeft, scrollTop } = preview;
+  preview.innerHTML = svg;
+  applyZoom();
+  if (keepView) {
+    preview.scrollLeft = scrollLeft;
+    preview.scrollTop = scrollTop;
+  } else centerOn(result.envelope.data.map.bounds, result.envelope.data.player.position);
+  summary.textContent = summaryLines(result.summary).join("\n");
+  last = { result, svg, options };
+  drawAdvanced();
+  setBusy(false);
+}
+
+/**
+ * Apply one hand edit (a src/edit.ts call) to the op on screen. The result must still pass the
+ * validator, or the edit is dropped and the problem shown.
+ */
+function applyEdit(change: (r: GenerateResult) => GenerateResult, what: string): void {
+  if (!last) return;
+  let next: GenerateResult;
+  try {
+    next = change(last.result);
+  } catch (err) {
+    drawAdvanced(); // put the controls back to what the op has
+    return setStatus(`Not changed: ${(err as Error).message}.`, "error");
+  }
+  const errors = validateOperation(next.envelope, next.analysis, next.placements, next.spawnPoints);
+  if (errors.length > 0) {
+    drawAdvanced();
+    return setStatus(`Not changed, that would break the op:\n  ${errors.join("\n  ")}`, "error");
+  }
+  undoStack.push(last.result);
+  display(next, last.options, true);
+  setStatus(`${what}.`, "ok");
+}
+
+function undo(): void {
+  const prev = undoStack.pop();
+  if (!prev || !last) return;
+  display(prev, last.options, true);
+  setStatus("Undone.", "ok");
+}
+
+function drawAdvanced(): void {
+  const edits = last?.result.summary.edits ?? 0;
+  $("edits-badge").textContent = edits ? `● ${edits}` : "";
+  $("tab-advanced").title = edits ? `${edits} hand edit(s)` : "What was rolled, unit by unit, to hand-edit";
+  renderAdvanced($("advanced"), last ? advancedView(last.result) : null, {
+    player: (patch) => applyEdit((r) => editPlayer(r, patch), "Player loadout changed"),
+    unit: (ref, patch, what) => applyEdit((r) => editUnit(r, ref, patch), what),
+    remove: (ref, what) => applyEdit((r) => removeUnit(r, ref), what),
+    duplicate: (ref, what) => applyEdit((r) => duplicateUnit(r, ref), what),
+    locate: (p) => {
+      if (last) centerOn(last.result.envelope.data.map.bounds, p);
+    },
+  });
+}
+
+function showTab(tab: "basic" | "advanced"): void {
+  const advanced = tab === "advanced";
+  form.hidden = advanced;
+  $("advanced").hidden = !advanced;
+  $("main").classList.toggle("wide", advanced);
+  $("tab-basic").classList.toggle("active", !advanced);
+  $("tab-advanced").classList.toggle("active", advanced);
+  try {
+    localStorage.setItem(TAB_KEY, tab);
+  } catch {
+    // Storage off: not remembered.
+  }
+}
+
+/** True when there are no unsaved hand edits, or the user agrees to lose them. */
+function confirmDiscard(): boolean {
+  if (!last?.result.summary.edits || last.result === savedResult) return true;
+  return confirm("Generating a new operation discards your hand edits (they aren't saved). Continue?");
+}
+
+function fileBase(r: GenerateResult): string {
+  return operationFileName(r.summary) + (r.summary.edits ? "_edited" : "");
+}
+
+async function save(name: string, text: string, kind: "json" | "svg", result?: GenerateResult): Promise<void> {
   const r = await api.saveFile({ name, text, kind });
   if (!r.ok) return setStatus(r.message, r.message === "Save cancelled." ? "" : "error");
   lastSaved = r.path;
+  if (result) savedResult = result;
   $("show-saved").hidden = false;
   setStatus(`Saved ${r.path}` + (kind === "json" ? " · open it with the editor's Load File." : ""), "ok");
 }
@@ -355,6 +477,8 @@ function setStatus(text: string, kind: "ok" | "error" | "" = ""): void {
 function setBusy(busy: boolean): void {
   for (const id of ["generate", "new"]) $<HTMLButtonElement>(id).disabled = busy || !game;
   for (const id of ["download", "download-svg", "copy-cli"]) $<HTMLButtonElement>(id).disabled = busy || !last;
+  $<HTMLButtonElement>("undo").disabled = busy || !last || undoStack.length === 0;
+  $<HTMLButtonElement>("revert").disabled = busy || !last || !original || last.result === original;
 }
 
 function labelOf(key: OptionKey): string {

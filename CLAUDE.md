@@ -11,13 +11,14 @@ A random operation (co-op mission) generator for Deadswitch Combat, a 2D side-sc
 - `npm run dev`: the Electron app with hot reload. `npm run build` (typecheck + bundle into `dist/`), `npm run dist:win` (installer into `release/`). Options and their checks live in `src/options.ts`, shared with the CLI: add a new option there, then to `cli/gen.ts` and `app/renderer/index.html`.
 - `npm run typecheck && npm test`: the gate. `npm run smoke`: 50 seeds × every playable map.
 - `npx tsx scripts/probe-factions.ts [mapId]`: probe ops in `out/probes/` that check the zombie and chicken features no stock op proves (every zombie type, monster VIPs, animals spawned by triggers). All passed on 2026-12-07; rerun after a game update. Each prints what to check in game.
+- `npx tsx scripts/probe-edits.ts [mapId]`: probe ops in `out/probes/` for what the app's Advanced tab can make beyond the stock ops (juggernaut and alpha allies; soldiers, zombies and chickens mixed in one op, at the start and in waves). Built through `src/edit.ts`. All passed on 2026-12-08; rerun after a game update. Each prints what to check in game.
 - `npx tsx scripts/preview-maps.ts [mapId]`: floor/reachability previews to `out/maps/`. Look at the PNG when changing `src/map/`.
 
 ## Rules
 
 - **Never write into the game folder** (`D:\Program Files (x86)\Steam\steamapps\common\Deadswitch Combat`). Read it only, and only from `scripts/scan-game.mjs` (CLI snapshot) and `app/main/game.ts` (the app reads the player's own install at run time). Tests never touch it. The generated output is a file the user loads in the in-game editor.
 - **Never commit game content.** The repo is public. `data/` (map snapshots) and `out/` (generated ops) are gitignored. Only the item-id list is committed. The user's own exports in `D:\Users\benng\Downloads\Deadswitch Combat\` contain their in-game name, so don't copy them into the repo as fixtures either.
-- **Layering:** `src/` is the pure generator core: no I/O, no clock, deterministic for a given seed. `cli/` and `scripts/` do the file I/O. `app/` is the Electron app: `app/main` (game folder, settings, saving), `app/preload` (window.api), `app/renderer` (the window: runs the src/ core). The packaged app ships no game content.
+- **Layering:** `src/` is the pure generator core: no I/O, no clock, deterministic for a given seed. `cli/` and `scripts/` do the file I/O. `app/` is the Electron app: `app/main` (game folder, settings, saving), `app/preload` (window.api), `app/renderer` (the window: runs the src/ core). The Advanced tab's hand edits go through `src/edit.ts` and are validated after each one. The packaged app ships no game content.
 - **Emit only the modern format-B envelope** (`{gameVersion,date,type:"operation",data:{...,map:{...}}}`). Never emit legacy format A.
 - **Coordinates:**
   - the origin is the map centre and y points down

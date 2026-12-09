@@ -132,6 +132,13 @@ export interface GenerateSummary {
   pickups: PickupSummary;
   reachableFloors: number;
   playableLength: number;
+  /** Hand edits made after generating (src/edit.ts, the app's Advanced tab). Absent = none. */
+  edits?: number;
+  /**
+   * Set by hand edits that mix families (soldiers with zombies or chickens): the units counted by
+   * kind, for the briefing, since the faction's own names no longer fit them all.
+   */
+  mix?: { enemies: string; waves: string };
 }
 
 export interface GenerateResult {

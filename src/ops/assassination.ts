@@ -15,7 +15,7 @@ import { type ReinforcementMode, addObjectiveWave } from "./reinforcements";
 
 const BODYGUARDS: Record<Difficulty, number> = { 1: 3, 2: 3, 3: 4, 4: 5, 5: 5 };
 /** The preset VIP just punches; the editor lets you give him any melee weapon. */
-const VIP_MELEE = ["none", "none", "katana", "machete", "knife"] as const;
+export const VIP_MELEE = ["none", "none", "katana", "machete", "knife"] as const;
 /** Sidearm instead of the preset's p320 (he keeps the flare gun). */
 const VIP_SIDEARMS = ["p320", "deagle", "mk23", "fiveseven", "m1911", "g18"] as const;
 

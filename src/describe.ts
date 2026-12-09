@@ -28,7 +28,8 @@ export function previewMarkers(result: GenerateResult): Marker[] {
 /** The briefing: one entry per line, continuation lines indented. */
 export function summaryLines(s: GenerateSummary): string[] {
   const e = s.enemies;
-  const n = s.factionNames;
+  // A hand-made mix of families: waves hold more than the faction's own units.
+  const n = s.mix ? { ...s.factionNames, units: "units" } : s.factionNames;
   const mode = s.reinforcementMode;
   const lines = [
     `${s.name}  (${s.mission}, ${s.mapId}, difficulty ${s.difficulty}, seed ${s.seed}, start ${s.side}, ${s.timeLimit} min)`,
@@ -39,7 +40,8 @@ export function summaryLines(s: GenerateSummary): string[] {
       lines.push(`            Grabbing a hostage calls in reinforcements (${s.hostages.reinforcements} ${n.units} in all, ${mode} trigger).`);
     }
   }
-  lines.push(
+  if (s.mix) lines.push(`  Enemies:  ${s.mix.enemies}`);
+  else lines.push(
     `  Enemies:  ${e.soldiers} ${n.units === "soldiers" ? `${s.faction} soldiers` : n.units}` +
       (e.juggernauts ? `, ${e.juggernauts} ${n.heavy}(s)` : "") +
       (e.bosses ? `, ${e.bosses} ${n.boss}` : "") +
@@ -62,7 +64,8 @@ export function summaryLines(s: GenerateSummary): string[] {
     lines.push(`  Health:   enemies x${s.health.enemies}, allies x${s.health.allies}`);
   }
   if (s.ambushes.zones) lines.push(`  Ambushes: ${s.ambushes.zones} trigger zone(s), ${s.ambushes.soldiers} ${n.units} in all`);
-  if (s.waveJuggernauts) lines.push(`  Waves:    ${s.waveJuggernauts} ${n.heavy}(s) among the reinforcements/ambushers`);
+  if (s.mix?.waves) lines.push(`  Waves:    ${s.mix.waves} in the reinforcements and ambushes`);
+  else if (s.waveJuggernauts) lines.push(`  Waves:    ${s.waveJuggernauts} ${n.heavy}(s) among the reinforcements/ambushers`);
   if (s.environment.time !== "day" || s.environment.weather) {
     lines.push(`  Setting:  ${s.environment.time}, ${s.environment.weather || "clear"} weather`);
   }
@@ -71,5 +74,6 @@ export function summaryLines(s: GenerateSummary): string[] {
     `  Pickups:  crates [${s.pickups.weaponCrates.join(", ")}], loose [${s.pickups.looseWeapons.join(", ")}], ` +
       `${s.pickups.ammoPacks} ammo packs, ${s.pickups.ammoCrates} ammo crate(s)`,
   );
+  if (s.edits) lines.push(`  Edited:   ${s.edits} hand edit(s) in the Advanced tab (the seed alone won't remake them)`);
   return lines;
 }

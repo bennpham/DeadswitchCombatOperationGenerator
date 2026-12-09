@@ -59,9 +59,13 @@ export function zombieJuggernaut(): Record<string, unknown> & { type: string } {
   return { ...zombie("zombie_juggernaut"), name: "Zombie Juggernaut", nameFontSize: 14 };
 }
 
+/** Names of the zombie and chicken bosses (the soldiers' is ALPHA_JUGGERNAUT.name, catalog/presets.ts). */
+export const ABOMINATION_NAME = "Abomination";
+export const BIG_ROOSTER_NAME = "Big Rooster";
+
 /** The zombie faction's boss, deep in the map. */
 export function zombieBoss(type: ZombieType): Record<string, unknown> & { type: string } {
-  return { ...zombie(type), name: "Abomination", nameFontSize: 16, avatarScale: 1.2 };
+  return { ...zombie(type), name: ABOMINATION_NAME, nameFontSize: 16, avatarScale: 1.2 };
 }
 
 /**
@@ -124,7 +128,7 @@ export function rooster(difficulty: number): Record<string, unknown> & { type: s
 
 /** The chicken faction's boss. */
 export function bigRooster(difficulty: number): Record<string, unknown> & { type: string } {
-  return { ...rooster(difficulty), size: 2, health: 1500 * difficulty, name: "Big Rooster" };
+  return { ...rooster(difficulty), size: 2, health: 1500 * difficulty, name: BIG_ROOSTER_NAME };
 }
 
 /** The chicken assassination target. Killing him wins (user playtest, probe_chicken_vip, 2026-12-07). */
