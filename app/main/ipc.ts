@@ -1,6 +1,6 @@
 // IPC handlers: game folder, maps, and saving. Generation itself runs in the window (pure src/ core).
 
-import { type BrowserWindow, app, dialog, ipcMain, shell } from "electron";
+import { type BrowserWindow, app, dialog, ipcMain, net, shell } from "electron";
 import { existsSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
@@ -16,11 +16,11 @@ const saved = new Set<string>();
 export function registerIpcHandlers(getWindow: () => BrowserWindow | null): void {
   settings = loadSettings();
 
-  ipcMain.handle("app:init", (): InitialState => {
+  ipcMain.handle("app:init", async (): Promise<InitialState> => {
     const path = settings.gamePath && existsSync(settings.gamePath) ? settings.gamePath : findGameInstall();
     if (!path) return { settings, game: null };
     try {
-      game = loadGame(path);
+      game = await loadGame(path, net.fetch);
       return { settings, game: game.info };
     } catch (err) {
       game = null;
@@ -32,13 +32,13 @@ export function registerIpcHandlers(getWindow: () => BrowserWindow | null): void
     const window = getWindow();
     if (!window) return { ok: false, message: "No window." };
     const picked = await dialog.showOpenDialog(window, {
-      title: "Choose the Deadswitch Combat folder (steamapps/common/Deadswitch Combat)",
+      title: "Choose the Deadswitch Combat folder (steamapps/common/Deadswitch Combat, or the itch.io game folder)",
       properties: ["openDirectory"],
       ...(game ? { defaultPath: game.info.path } : {}),
     });
     if (picked.canceled || picked.filePaths.length === 0) return { ok: false, message: "No folder chosen." };
     try {
-      const loaded = loadGame(picked.filePaths[0]!);
+      const loaded = await loadGame(picked.filePaths[0]!, net.fetch);
       game = loaded;
       settings = { ...settings, gamePath: loaded.info.path };
       saveSettings(settings);

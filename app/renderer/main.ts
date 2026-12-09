@@ -150,8 +150,8 @@ async function start(): Promise<void> {
   if (game) await run();
   else {
     setStatus(
-      (init.gameError ?? "Deadswitch Combat wasn't found in the usual Steam folders.") +
-        '\nClick "Game folder…" (top right) and choose its install folder, e.g. steamapps/common/Deadswitch Combat. The maps are read from there, read-only.',
+      (init.gameError ?? "Deadswitch Combat wasn't found in the usual Steam or itch.io folders.") +
+        '\nClick "Game folder…" (top right) and choose its install folder: steamapps/common/Deadswitch Combat, or the folder you unzipped the itch.io build into. The maps are read from there, read-only (the itch.io build has none on disk, so they are read from the online game it plays).',
       "error",
     );
   }
@@ -162,7 +162,8 @@ function setGame(g: GameInfo | null): void {
   game = g;
   maps = g?.maps ?? [];
   mapCache.clear();
-  $("game-path").textContent = g ? g.path : "Game not found";
+  $("game-path").textContent = g ? g.path + (g.online ? " (maps from the online game)" : "") : "Game not found";
+  $("game-path").title = g?.online ? `Where the maps are read from (read-only): ${g.online}` : "Where the maps are read from (read-only)";
   // The item list is built into the app; a newer game may have weapons it doesn't know yet.
   $("version").textContent = g ? `game ${g.version}` + (g.version !== GAME_VERSION ? ` · item list from ${GAME_VERSION}` : "") : "";
   fillMaps();

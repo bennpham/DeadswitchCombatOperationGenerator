@@ -3,7 +3,7 @@
 import type { DscMap } from "../../src/core/types";
 
 export interface AppSettings {
-  /** Deadswitch Combat install folder (has assets/json/maps.json). "" = look in the usual Steam places. */
+  /** Deadswitch Combat install folder (Steam: has assets/json/maps.json; or the itch.io build). "" = look in the usual places. */
   gamePath: string;
   /** Folder the last op was saved to ("" = Downloads). */
   saveDir: string;
@@ -24,6 +24,8 @@ export interface GameInfo {
   path: string;
   /** The installed game's version (written into each op). */
   version: string;
+  /** The itch.io build has no game files: the URL its maps were read from (the online game it plays). */
+  online?: string;
   maps: MapEntry[];
 }
 

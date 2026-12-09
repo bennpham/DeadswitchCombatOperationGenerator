@@ -41,7 +41,7 @@ src/
   generate.ts  generateOperation(params, seed) → envelope object  (pure, no I/O)
   edit.ts      hand edits to a generated op (the app's Advanced tab): view, edit, retype, remove, duplicate
 cli/gen.ts     npx tsx cli/gen.ts --map map_warehouse --mission hostage --difficulty 3 --seed 123 --out out/
-app/main/      Electron main: finds the install (Steam libraries), reads its maps (read-only), settings, Save As
+app/main/      Electron main: finds the install (Steam libraries, itch.io folders), reads its maps (read-only), settings, Save As
 app/preload/   window.api over IPC (sandboxed)
 app/renderer/  index.html + main.ts: params form, Generate, SVG preview, briefing, save; advanced.ts: the Advanced tab
 scripts/       scan-game.mjs (reads the game folder → catalog/*.generated.ts), smoke.mjs
@@ -130,7 +130,7 @@ The original M2 sketch:
 
 ### M3: Desktop app ✅
 Done (2026-12-07). First a local web page (`npm run web`), then turned into an Electron app like the Hammerwatch generators (electron-vite + electron-builder).
-- **Why not one HTML file:** the generator needs the stock maps, and those are the developer's content, so they can't be committed or baked into a page in a public repo. The app reads them from the player's own install at start-up (`app/main/game.ts`: `DSC_GAME_DIR`, then the usual Steam folders and every library in `libraryfolders.vdf`, else the **Game folder…** dialog; remembered in userData `settings.json`). The packaged app holds only `dist/` (checked with `asar list`). A game update needs no rescan, except that the item-id list is built in (`items.generated.ts`); the header shows when it's from an older game version.
+- **Why not one HTML file:** the generator needs the stock maps, and those are the developer's content, so they can't be committed or baked into a page in a public repo. The app reads them from the player's own install at start-up (`app/main/game.ts`: `DSC_GAME_DIR`, then the usual Steam folders and every library in `libraryfolders.vdf`, then itch.io folders, else the **Game folder…** dialog; remembered in userData `settings.json`). The itch.io build (Linux checked 2026-12-09) is an NW.js window whose `index.html` frames `https://xwilkinx.com/play/combat/latest/`, which loads the version in `https://xwilkinx.com/data/combat/version.txt`; it has no game files on disk. For it the app reads `maps.json` and `maps/<id>.json` (plus the unlisted outskirts/island/test) from `https://xwilkinx.com/play/combat/<version>/assets/json/`, in memory only. `latest/` is a stale copy (no Coast or Island), so the version file is followed as the launcher does. The packaged app holds only `dist/` (checked with `asar list`). A game update needs no rescan, except that the item-id list is built in (`items.generated.ts`); the header shows when it's from an older game version.
 - **Security:** `contextIsolation`, no `nodeIntegration`, sandboxed CJS preload, a CSP, no navigation. IPC only serves map ids from the loaded index and only reveals files the app saved. Save As refuses paths inside the game folder.
 - **Generation runs in the window** with the same pure `src/` core; the op's `gameVersion` is the installed game's. The options, defaults and checks live in `src/options.ts` (`parseOptions`, `cliCommand`, `mapForSeed`), and the briefing and preview markers live in `src/describe.ts`. Both are shared with `cli/gen.ts`, so a seed plus options gives the same op in both. The page prints the matching CLI command.
 - Preview: the CLI's SVG inline, centred on the player's start, with zoom (fit, 100%, 200%) and a legend. Saves: the op `.json` and the preview `.svg` through Save As (last folder remembered, default Downloads), then **Show in folder**. Options are remembered in localStorage.
@@ -164,7 +164,7 @@ What it needs:
 - **Normalise:** accept `type:"map"` and the `data.map` of an op. Drop its characters, animals, triggers and `gameModeId`, and re-id duplicates.
 - **Drop `author` and `publishedFileID`.** `generateOperation` clones the map as is, so they would reach the op (OPEN_QUESTIONS.md 23).
 - **Fail cleanly** when nothing fits (elimination with 0 enemies is invalid today). Random keeps the `reachableShare` ≥ 0.5 gate, which today would leave **both** Workshop maps out of the rotation (farm 0.43, Holdout 0.24). Look at Holdout's preview first: 0.24 may just be the cautious movement guesses. They can still be picked by name.
-- **Find itch.io installs:** `findGameInstall` only looks in Steam libraries, so an itch.io player uses the **Game folder…** dialog (or `DSC_GAME_DIR`).
+- **Find itch.io installs:** done (2026-12-09). `findGameInstall` also looks in the itch app's folder and in `~/Applications`, `~/Games` and `~/Downloads` for a folder named like Deadswitch; the itch.io build's maps come from the online game (see the app section above).
 - **Content:** never copy Workshop files into the repo, like `data/`. The op embeds the whole map, so it plays without the map subscribed. Credit the map's author when publishing it.
 
 ### M4: Stitched maps
