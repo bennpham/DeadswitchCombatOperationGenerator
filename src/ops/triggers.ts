@@ -34,6 +34,16 @@ export function matchStartTrigger(id: string, actions: TriggerAction[]): Trigger
   return { id, bDisabled: false, numExecutions: 1, event: head(EVENTS.matchStart), actions, conditions: [] };
 }
 
+/** A trigger that runs each time something on `team` is killed (24/50 with a team). */
+export function onTeamKilledTrigger(id: string, team: number, actions: TriggerAction[]): Trigger {
+  return { id, bDisabled: false, event: { ...head(EVENTS.objectKilled), team }, actions, conditions: [] };
+}
+
+/** A trigger that runs when variable `name` is set to `value` (event 45). */
+export function onVarTrigger(id: string, name: string, value: number | string, actions: TriggerAction[], opts: { once?: boolean } = {}): Trigger {
+  return { id, bDisabled: false, ...(opts.once ? { numExecutions: 1 } : {}), event: { ...head(EVENTS.varSet), id: name, value }, actions, conditions: [] };
+}
+
 /** A trigger that runs the first time the object with this id takes damage. */
 export function onDamagedTrigger(id: string, objectId: string, actions: TriggerAction[]): Trigger {
   return {
@@ -50,6 +60,10 @@ export const Act = {
   /** Spawn an object; `fields` is a full object definition (type, team, position, ...). */
   spawn(fields: Record<string, unknown> & { type: string }, delay = 0): TriggerAction {
     return { delay, gameEvent: { eventId: ACTIONS.createObject.eventId, ...fields } };
+  },
+  /** Set variable `name` to `value` (a number or an {expression}). */
+  setVar(name: string, value: number | string, delay = 0): TriggerAction {
+    return { delay, gameEvent: { eventId: ACTIONS.setVar.eventId, id: name, value } };
   },
   /** On-screen message to everyone. BBCode like [color=yellow]..[/color] works. */
   message(text: string, delay = 0): TriggerAction {

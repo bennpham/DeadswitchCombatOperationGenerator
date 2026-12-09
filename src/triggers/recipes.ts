@@ -14,11 +14,11 @@ import { Placer, type Spot } from "../map/placement";
 import { FLOOR_OFFSET } from "../catalog/offsets";
 import { type BuildContext, addAt, depthWeight } from "../ops/context";
 import { spawnSafeRadius } from "../ops/enemies";
-import { Act, type Trigger, type TriggerAction, manualTrigger, matchStartTrigger } from "../ops/triggers";
+import { Act, type Trigger, type TriggerAction, manualTrigger, matchStartTrigger, onTeamKilledTrigger, onVarTrigger } from "../ops/triggers";
 import { ACTIONS, head } from "./catalog";
 import { ambushSpawnSpots } from "../ops/ambushes";
 import { ZONE, addFloorZone, waveActions } from "../ops/waves";
-import { RECIPE_PREFIX } from "./view";
+import { RECIPE_PREFIX, recipeGroup } from "./view";
 
 /** How far (map px) from a reachable floor a picked point may be. */
 export const PICK_RANGE = 600;
@@ -46,9 +46,10 @@ export interface RecipeContext {
   rng: Rng;
   /** Where it goes: the picked point, or a spot the recipe chose. */
   spot: Spot;
-  /** The id for the recipe's main trigger ("recipe_message_zone_1"); more ids from `nextTriggerId`. */
+  /** The id for the recipe's main trigger ("recipe_kill_counter_1"). */
   triggerId: string;
-  nextTriggerId(suffix: string): string;
+  /** An id for one of its other triggers ("recipe_kill_counter_1_start"); they go together (recipeGroup). */
+  sub(suffix: string): string;
   values: Record<string, ParamValue>;
 }
 
@@ -60,8 +61,8 @@ export interface Recipe {
   /** "Basics", "Enemies", ... (the picker groups them). */
   group: string;
   params: readonly RecipeParam[];
-  /** It spawns enemies, so it can't go into a mode that doesn't count them (elimination). */
-  spawns?: boolean;
+  /** It spawns enemies (with these values), so it can't go into a mode that doesn't count them (elimination). */
+  spawns?: boolean | ((values: Record<string, ParamValue>) => boolean);
   /** Where it places itself when no point is picked (default: a floor on the route, away from the start). */
   autoSpot?(rc: Omit<RecipeContext, "spot">): Spot | null;
   build(rc: RecipeContext): void;
@@ -141,11 +142,7 @@ const timedWave: Recipe = {
     { key: "every", label: "Then every (s)", kind: "number", default: 60, min: 10, max: 600, integer: true, help: "Time between waves, when there's more than one" },
     { key: "message", label: "Message", kind: "text", default: "[color=orange]Enemy reinforcements inbound![/color]" },
   ],
-  autoSpot: ({ ctx }) => {
-    // Deep in the map, well clear of the start, so the wave has to come to the players.
-    const start = { x: ctx.spawn.x, y: ctx.spawn.y };
-    return ctx.placer.place({ group: "recipe", awayFrom: [{ point: start, distance: spawnSafeRadius(ctx) * 1.5 }], weight: depthWeight(ctx) }) ?? routeSpot(ctx);
-  },
+  autoSpot: deepSpot,
   build({ r, ctx, spot, triggerId, values }) {
     const faction = waveFaction(r, values.enemies!);
     const last = Number(values.first) + (Number(values.waves) - 1) * Number(values.every);
@@ -229,7 +226,41 @@ const interactSwitch: Recipe = {
   },
 };
 
-export const RECIPES: readonly Recipe[] = [messageZone, ambushZone, timedWave, interactSwitch];
+/** Deep in the map, well clear of the start, so a wave there has to come to the players. */
+function deepSpot({ ctx }: Pick<RecipeContext, "ctx">): Spot | null {
+  const start = { x: ctx.spawn.x, y: ctx.spawn.y };
+  return ctx.placer.place({ group: "recipe", awayFrom: [{ point: start, distance: spawnSafeRadius(ctx) * 1.5 }], weight: depthWeight(ctx) }) ?? routeSpot(ctx);
+}
+
+const killCounter: Recipe = {
+  id: "kill_counter",
+  label: "Kill counter",
+  help: "Counts enemy kills. At the number, show a message, and optionally call in a wave at the spot.",
+  group: "Enemies",
+  spawns: (v) => v.then === "wave",
+  params: [
+    { key: "kills", label: "Kills", kind: "number", default: 10, min: 1, max: 500, integer: true },
+    { key: "message", label: "Message", kind: "text", default: "[color=orange]They noticed their losses. Reinforcements inbound![/color]" },
+    { key: "then", label: "Then", kind: "choice", default: "wave", choices: [{ id: "wave", label: "Call in a wave" }, { id: "nothing", label: "Nothing else" }] },
+    ENEMIES_PARAM,
+    sizeParam(4),
+  ],
+  autoSpot: deepSpot,
+  build({ r, ctx, spot, triggerId, sub, values }) {
+    // The proven kill-counter pattern (FORMAT.md §4.4): a var set at the start, +1 per kill, and a
+    // trigger on the var reaching the number.
+    const kills = `${triggerId}_kills`;
+    const actions: TriggerAction[] = [Act.message(String(values.message))];
+    if (values.then === "wave") actions.push(...waveActions(ctx, waveFaction(r, values.enemies!), [spot], Number(values.size), "kill counter", 0));
+    ctx.triggers.push(
+      matchStartTrigger(sub("start"), [Act.setVar(kills, 0)]),
+      onTeamKilledTrigger(triggerId, 1, [Act.setVar(kills, `{vars.${kills} + 1}`)]),
+      onVarTrigger(sub("reached"), kills, Number(values.kills), actions, { once: true }),
+    );
+  },
+};
+
+export const RECIPES: readonly Recipe[] = [messageZone, ambushZone, timedWave, interactSwitch, killCounter];
 
 // --- Adding one ------------------------------------------------------------------
 
@@ -240,8 +271,10 @@ export const RECIPES: readonly Recipe[] = [messageZone, ambushZone, timedWave, i
 export function addRecipe(result: GenerateResult, recipeId: string, values: Record<string, ParamValue> = {}, at?: Vec2): GenerateResult {
   const recipe = RECIPES.find((x) => x.id === recipeId);
   if (!recipe) throw new Error(`Unknown recipe "${recipeId}"`);
+  const checked = checkValues(recipe, values);
   const mode = result.envelope.data.gameModeID;
-  if (recipe.spawns && NO_SPAWNS_MODES.includes(mode)) {
+  const spawns = typeof recipe.spawns === "function" ? recipe.spawns(checked) : recipe.spawns === true;
+  if (spawns && NO_SPAWNS_MODES.includes(mode)) {
     throw new Error(`${recipe.label} spawns enemies, which ${mode} doesn't count (killing them would end it sooner)`);
   }
   const r = cloneResult(result);
@@ -265,16 +298,10 @@ export function addRecipe(result: GenerateResult, recipeId: string, values: Reco
     spawnPoints: r.spawnPoints,
   };
   const taken = new Set(triggers.map((t) => t.id));
-  const nextTriggerId = (suffix: string) => {
-    for (let n = 1; ; n++) {
-      const id = `${RECIPE_PREFIX}${suffix}_${n}`;
-      if (!taken.has(id)) {
-        taken.add(id);
-        return id;
-      }
-    }
-  };
-  const base = { r, ctx, rng, triggerId: nextTriggerId(recipe.id), nextTriggerId, values: checkValues(recipe, values) };
+  let n = 1;
+  while (taken.has(`${RECIPE_PREFIX}${recipe.id}_${n}`) || triggers.some((t) => recipeGroup(t.id) === `${RECIPE_PREFIX}${recipe.id}_${n}`)) n++;
+  const triggerId = `${RECIPE_PREFIX}${recipe.id}_${n}`;
+  const base = { r, ctx, rng, triggerId, sub: (suffix: string) => `${triggerId}_${suffix}`, values: checked };
 
   let spot: Spot | null;
   if (at) {

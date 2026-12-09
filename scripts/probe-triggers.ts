@@ -77,6 +77,20 @@ const probes: { file: string; title: string; check: string[]; params: Partial<Ge
       "Neither box can be used twice, and shooting them doesn't break them.",
     ],
   },
+  {
+    file: "probe_trigger_kill_counter",
+    title: "Probe Kill Counter",
+    params: { mission: "hostage", faction: "militia", ambushes: 0, reinforcements: "off" },
+    edit: (r) => {
+      const first = addRecipe(r, "kill_counter", { kills: 3, then: "nothing", message: "[color=yellow]3 kills.[/color]" });
+      return addRecipe(first, "kill_counter", { kills: 6, then: "wave", size: 3 });
+    },
+    check: [
+      "After your 3rd kill, '3 kills.' shows once (event 24/50 team 1 counts kills; var events fire).",
+      "After your 6th kill, 'Reinforcements inbound!' shows and 3 soldiers spawn deep in the map and come for you.",
+      "Neither message shows again on later kills.",
+    ],
+  },
 ];
 
 for (const probe of probes) {

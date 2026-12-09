@@ -34,6 +34,14 @@ export interface TriggerView {
 /** Recipe triggers carry this prefix (src/triggers/recipes.ts); the generator's start with "trigger_". */
 export const RECIPE_PREFIX = "recipe_";
 
+/**
+ * The main trigger id of the recipe a trigger belongs to ("recipe_kill_counter_1" for
+ * "recipe_kill_counter_1_start"), or undefined when it isn't a recipe's. A recipe's triggers go together.
+ */
+export function recipeGroup(id: string): string | undefined {
+  return /^(recipe_.+?_\d+)(?:_|$)/.exec(id)?.[1];
+}
+
 export function triggerOrigin(id: string): TriggerOrigin {
   if (id.startsWith("trigger_")) return "generated";
   if (id.startsWith(RECIPE_PREFIX)) return "recipe";

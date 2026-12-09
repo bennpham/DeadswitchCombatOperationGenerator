@@ -78,8 +78,9 @@ describe("recipes", () => {
         const mine = triggersOf(after).filter((t) => t.id.startsWith(`recipe_${recipe.id}_`));
         expect(mine.length).toBeGreaterThan(0);
         expect(after.summary.handTriggers).toBe(triggersOf(after).length - triggersOf(r).length);
-        // And it comes out cleanly.
-        const removed = mine.reduce((acc, t) => removeTrigger(acc, t.id), after);
+        // And it comes out cleanly, all its triggers at once, whichever one is removed.
+        const removed = removeTrigger(after, mine[mine.length - 1]!.id);
+        expect(triggersOf(removed).length).toBe(triggersOf(r).length);
         valid(removed);
         expect(removed.envelope.data.map.objects.length).toBe(r.envelope.data.map.objects.length);
         expect(removed.summary.handTriggers).toBeUndefined();
@@ -146,5 +147,20 @@ describe("recipes", () => {
     expect(t.actions.filter((a) => a.gameEvent.eventId === 23).map((a) => a.gameEvent.query)).toEqual([{ frame: "light" }, { frame: "lightbulb" }]);
     const removed = removeTrigger(after, t.id);
     expect(removed.placements.some((p) => p.id === box.id)).toBe(false);
+  });
+
+  it("a kill counter counts enemy kills in a var and fires once at the number", () => {
+    const elim = gen({ seed: 9, mission: "elimination", faction: "militia" });
+    expect(() => add(elim, "kill_counter")).toThrow(/doesn't count/);
+    const after = add(elim, "kill_counter", { kills: 5, then: "nothing" });
+    valid(after);
+    const ids = triggersOf(after).map((t) => t.id).filter((id) => id.startsWith("recipe_"));
+    expect(ids).toEqual(["recipe_kill_counter_1_start", "recipe_kill_counter_1", "recipe_kill_counter_1_reached"]);
+    const [start, count, reached] = ids.map((id) => triggersOf(after).find((t) => t.id === id)!);
+    expect(start!.actions[0]!.gameEvent).toEqual({ eventId: 45, id: "recipe_kill_counter_1_kills", value: 0 });
+    expect(count!.event).toEqual({ eventId: 24, type: 50, team: 1 });
+    expect(reached!.event).toEqual({ eventId: 45, id: "recipe_kill_counter_1_kills", value: 5 });
+    const second = add(after, "kill_counter", { then: "nothing" });
+    expect(triggersOf(second).some((t) => t.id === "recipe_kill_counter_2")).toBe(true);
   });
 });

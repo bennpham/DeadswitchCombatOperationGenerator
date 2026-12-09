@@ -98,7 +98,7 @@ function triggerCard(t: TriggerView, h: AdvancedHandlers): HTMLElement {
       if (t.position) h.locate(t.position);
     } else openCards.delete(t.id);
   });
-  const remove = el("button", { type: "button", class: "icon", title: "Remove this trigger" }, "✕") as HTMLButtonElement;
+  const remove = el("button", { type: "button", class: "icon", title: "Remove this trigger (a recipe's triggers go together)" }, "✕") as HTMLButtonElement;
   remove.addEventListener("click", (e) => {
     e.preventDefault();
     e.stopPropagation();

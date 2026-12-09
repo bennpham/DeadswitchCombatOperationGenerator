@@ -4,7 +4,7 @@
 import { cloneResult, dropTrigger, finish, pruneSpawnPoints, triggers } from "../edit";
 import type { GenerateResult } from "../generate";
 import { findAction } from "./catalog";
-import { triggerOrigin } from "./view";
+import { recipeGroup, triggerOrigin } from "./view";
 
 /** Fields that link an object to a trigger (FORMAT.md §3.5). */
 const LINK_KEYS = ["interactTriggerId", "playerCollideTriggerId", "killedTriggerId", "tickTriggerId"] as const;
@@ -14,8 +14,21 @@ const LINK_KEYS = ["interactTriggerId", "playerCollideTriggerId", "killedTrigger
  * other triggers that run, enable or disable it, and the spawn points only it spawned at.
  */
 export function removeTrigger(result: GenerateResult, id: string): GenerateResult {
-  const r = cloneResult(result);
+  let r = cloneResult(result);
   if (!triggers(r).some((t) => t.id === id)) throw new Error(`No trigger "${id}"`);
+  // A recipe's triggers (a kill counter's start, count and goal) go together.
+  const group = recipeGroup(id);
+  const ids = group ? triggers(r).filter((t) => recipeGroup(t.id) === group).map((t) => t.id) : [id];
+  for (const x of ids) r = dropOne(r, x);
+  // Objects a removed trigger owned (a recipe's switch box) leave the placements too.
+  const left = new Set(r.envelope.data.map.objects.map((o) => o.id));
+  r.placements = r.placements.filter((p) => left.has(p.id));
+  pruneSpawnPoints(r);
+  return finish(r);
+}
+
+/** Take one trigger out of `r` (in place), with its zones, links, and the actions that run it. */
+function dropOne(r: GenerateResult, id: string): GenerateResult {
   // A recipe made its linked objects (switch boxes, zones) for itself: they go with it. The
   // generator's (hostages, bomb targets) stay, just unlinked.
   if (triggerOrigin(id) === "recipe") {
@@ -29,9 +42,5 @@ export function removeTrigger(result: GenerateResult, id: string): GenerateResul
       return !((key === "runTrigger" || key === "enableTrigger") && a.gameEvent.id === id);
     });
   }
-  // Objects a removed zone was placed as (recipes record their zones and props).
-  const ids = new Set(r.envelope.data.map.objects.map((o) => o.id));
-  r.placements = r.placements.filter((p) => ids.has(p.id));
-  pruneSpawnPoints(r);
-  return finish(r);
+  return r;
 }
