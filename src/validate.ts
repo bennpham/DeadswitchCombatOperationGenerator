@@ -10,6 +10,7 @@ import { type Trigger, isSpawnAction } from "./ops/triggers";
 import { NO_SPAWNS_MODES, SPAWN_TRIGGER_MODES, isValidHealthMult } from "./generate";
 import { KNOWN_WEATHER_VALUES } from "./ops/environment";
 import { checkTriggers, isBuiltInTrigger } from "./triggers/check";
+import { hasWinPath } from "./triggers/mission";
 
 const FIXED_LENGTHS: Record<string, Record<string, number>> = {
   flags: { domination: 3, capture_the_flag: 2, headquarters: 3, frontline: 5 },
@@ -147,7 +148,10 @@ export function validateOperation(
     }
   }
 
-  if (!map.objects.some((o) => o.team === 1)) err(`${data.gameModeID} needs at least one enemy`);
+  if (data.gameModeID === "mission") {
+    // Only triggers end a mission: without a win it can't be won.
+    if (!hasWinPath(triggers)) err("a scripted mission needs a way to win (a trigger that ends the match with a win)");
+  } else if (!map.objects.some((o) => o.team === 1)) err(`${data.gameModeID} needs at least one enemy`);
   if (data.gameModeID === "op_hostage" && !map.objects.some((o) => o.bHostage === true)) {
     err("op_hostage needs at least one hostage");
   }

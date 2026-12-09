@@ -141,6 +141,8 @@ export interface GenerateSummary {
   mix?: { enemies: string; waves: string };
   /** Triggers added by hand (recipes and custom ones, src/triggers). Absent = none. */
   handTriggers?: number;
+  /** Converted by hand to a scripted `mission` (src/triggers/mission.ts): the mode it was rolled as. */
+  scriptedFrom?: GameModeId;
 }
 
 export interface GenerateResult {

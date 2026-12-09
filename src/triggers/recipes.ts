@@ -73,6 +73,10 @@ export interface Recipe {
   params: readonly RecipeParam[];
   /** It spawns enemies (with these values), so it can't go into a mode that doesn't count them (elimination). */
   spawns?: boolean | ((values: Record<string, ParamValue>) => boolean);
+  /** Only for scripted missions (the op must be converted first). */
+  missionOnly?: boolean;
+  /** It needs no spot on the map (default: it does). */
+  noSpot?: boolean;
   /** Where it places itself when no point is picked (default: a floor on the route, away from the start). */
   autoSpot?(rc: Omit<RecipeContext, "spot">): Spot | null;
   build(rc: RecipeContext): void;
@@ -387,7 +391,30 @@ function spawnAt(ctx: BuildContext, spot: Spot, stand: keyof typeof FLOOR_OFFSET
   return Act.spawn({ ...fields, position: { x: point.x, y: point.y } });
 }
 
-export const RECIPES: readonly Recipe[] = [messageZone, ambushZone, timedWave, interactSwitch, killCounter, shootTrigger, randomEvent];
+// --- Scripted missions (src/triggers/mission.ts) ----------------------------------
+
+const winAllDead: Recipe = {
+  id: "win_all_dead",
+  label: "Win: every enemy dead",
+  help: "The players win once no enemy is left alive (spawned ones included). Added when an op becomes a scripted mission.",
+  group: "Mission",
+  missionOnly: true,
+  noSpot: true,
+  params: [{ key: "message", label: "Message", kind: "text", default: "[color=lime]Area clear. Mission accomplished.[/color]" }],
+  build({ ctx, triggerId, sub, values }) {
+    // On every enemy death, look again half a second later (so the dead one is gone from the count).
+    const check = sub("check");
+    ctx.triggers.push(
+      onTeamKilledTrigger(triggerId, 1, [Act.run(check, 500)]),
+      manualTrigger(check, [Act.message(String(values.message)), Act.endMatch("win", "All enemies eliminated", 2000)], {
+        once: true,
+        conditions: [{ target: "{teams.1.length}", operator: "==", value: 0 }],
+      }),
+    );
+  },
+};
+
+export const RECIPES: readonly Recipe[] = [messageZone, ambushZone, timedWave, interactSwitch, killCounter, shootTrigger, randomEvent, winAllDead];
 
 // --- Adding one ------------------------------------------------------------------
 
@@ -404,6 +431,7 @@ export function addRecipe(result: GenerateResult, recipeId: string, values: Reco
   if (spawns && NO_SPAWNS_MODES.includes(mode)) {
     throw new Error(`${recipe.label} spawns enemies, which ${mode} doesn't count (killing them would end it sooner)`);
   }
+  if (recipe.missionOnly && mode !== "mission") throw new Error(`${recipe.label} is for scripted missions: convert the op to a mission first`);
   const r = cloneResult(result);
   const map = r.envelope.data.map;
   map.triggers ??= [];
@@ -431,7 +459,8 @@ export function addRecipe(result: GenerateResult, recipeId: string, values: Reco
   const base = { r, ctx, rng, triggerId, sub: (suffix: string) => `${triggerId}_${suffix}`, values: checked };
 
   let spot: Spot | null;
-  if (at) {
+  if (recipe.noSpot) spot = { floor: r.analysis.floors[r.analysis.spawnFloors[0]!]!, x: spawn.x, surfaceY: spawn.y };
+  else if (at) {
     spot = nearestReachableSpot(r.analysis, at, PICK_RANGE);
     if (!spot) throw new Error("The picked point isn't near a floor a player can reach");
   } else {

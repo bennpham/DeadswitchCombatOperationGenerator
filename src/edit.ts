@@ -21,7 +21,7 @@ import { ALPHA_JUGGERNAUT, JUGGERNAUT } from "./catalog/presets";
 import { CATEGORIES, DMRS, GRENADES, LAUNCHERS, LMGS, MELEE, PLAYER_EQUIPMENT, SHOTGUNS, SMGS, isKnownItem } from "./catalog/weapons";
 import { IdGen } from "./core/ids";
 import { Rng } from "./core/rng";
-import type { Loadout, MapObject, Vec2, WeaponRef } from "./core/types";
+import type { GameModeId, Loadout, MapObject, Vec2, WeaponRef } from "./core/types";
 import { type GenerateResult, type GenerateSummary, isValidHealthMult } from "./generate";
 import { yAt } from "./map/analyze";
 import { VIP_MELEE } from "./ops/assassination";
@@ -216,6 +216,8 @@ export interface AdvancedView {
   groups: GroupView[];
   /** Every trigger in plain words (the Triggers section). */
   triggers: TriggerView[];
+  /** The game mode ("mission" once converted to a scripted mission). */
+  mode: GameModeId;
 }
 
 export function advancedView(result: GenerateResult): AdvancedView {
@@ -249,7 +251,7 @@ export function advancedView(result: GenerateResult): AdvancedView {
     groups.push({ id: `trigger:${t.id}`, title: WAVE_TITLES[kind](n), note: waveNote(kind, t), units });
   }
   if (allies.length) groups.push({ id: "allies", title: "Allies", units: allies });
-  return { player: structuredClone(player.loadout), groups, triggers: triggerViews(result) };
+  return { player: structuredClone(player.loadout), groups, triggers: triggerViews(result), mode: result.envelope.data.gameModeID };
 }
 
 type WaveKind = "ambush" | "hostage" | "bomb" | "vip" | "other";

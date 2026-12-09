@@ -3,6 +3,7 @@ import { advancedView } from "../src/edit";
 import { type GenerateParams, type GenerateResult, generateOperation } from "../src/generate";
 import type { Trigger } from "../src/ops/triggers";
 import { removeTrigger } from "../src/triggers/edit";
+import { convertToMission } from "../src/triggers/mission";
 import { type ParamValue, RECIPES, addRecipe } from "../src/triggers/recipes";
 import { triggerViews } from "../src/triggers/view";
 import { triggerWarnings, validateOperation } from "../src/validate";
@@ -65,8 +66,13 @@ describe("recipes", () => {
 
   it("every recipe adds valid scripting in every mode it allows, deterministically", () => {
     for (const recipe of RECIPES) {
-      for (const mission of ["hostage", "sabotage", "assassination", "elimination"] as const) {
-        const r = gen({ seed: 7, mission, faction: "militia" });
+      for (const mission of ["hostage", "sabotage", "assassination", "elimination", "scripted"] as const) {
+        const rolled = gen({ seed: 7, mission: mission === "scripted" ? "hostage" : mission, faction: "militia" });
+        const r = mission === "scripted" ? convertToMission(rolled) : rolled;
+        if (recipe.missionOnly && mission !== "scripted") {
+          expect(() => add(r, recipe.id)).toThrow(/convert the op to a mission first/);
+          continue;
+        }
         if (recipe.spawns && mission === "elimination") {
           expect(() => add(r, recipe.id)).toThrow(/doesn't count/);
           continue;
@@ -77,13 +83,13 @@ describe("recipes", () => {
         expect(JSON.stringify(add(r, recipe.id).envelope)).toBe(JSON.stringify(after.envelope));
         const mine = triggersOf(after).filter((t) => t.id.startsWith(`recipe_${recipe.id}_`));
         expect(mine.length).toBeGreaterThan(0);
-        expect(after.summary.handTriggers).toBe(triggersOf(after).length - triggersOf(r).length);
+        expect(after.summary.handTriggers).toBe((r.summary.handTriggers ?? 0) + triggersOf(after).length - triggersOf(r).length);
         // And it comes out cleanly, all its triggers at once, whichever one is removed.
         const removed = removeTrigger(after, mine[mine.length - 1]!.id);
         expect(triggersOf(removed).length).toBe(triggersOf(r).length);
         valid(removed);
         expect(removed.envelope.data.map.objects.length).toBe(r.envelope.data.map.objects.length);
-        expect(removed.summary.handTriggers).toBeUndefined();
+        expect(removed.summary.handTriggers).toBe(r.summary.handTriggers);
       }
     }
   });
@@ -194,5 +200,25 @@ describe("recipes", () => {
     expect(outcomes.map((t) => t.event.value)).toEqual([1, 2]);
     expect(outcomes[0]!.actions[1]!.gameEvent).toMatchObject({ eventId: 21, type: "crate", crateType: "ammo" });
     expect(() => add(elim, "random_event", { outcome2: "none", outcome3: "none", outcome1: "nothing" })).toThrow("at least 2 outcomes");
+  });
+});
+
+describe("scripted missions", () => {
+  it("converting sets both mode fields and adds a win when every enemy is dead", () => {
+    const r = gen({ seed: 12, mission: "sabotage", faction: "militia" });
+    const m = convertToMission(r);
+    valid(m);
+    expect(m.envelope.data.gameModeID).toBe("mission");
+    expect(m.envelope.data.map.gameModeId).toBe("mission");
+    expect(m.summary.scriptedFrom).toBe("op_bomb");
+    const check = triggersOf(m).find((t) => t.id === "recipe_win_all_dead_1_check")!;
+    expect(check.conditions).toEqual([{ target: "{teams.1.length}", operator: "==", value: 0 }]);
+    expect(check.actions[1]!.gameEvent).toMatchObject({ eventId: 9, result: 1, winningTeam: 0 });
+    expect(() => convertToMission(m)).toThrow("already a scripted mission");
+    // Without a win it can't be won: the validator says so.
+    const noWin = removeTrigger(m, "recipe_win_all_dead_1");
+    expect(validateOperation(noWin.envelope, noWin.analysis, noWin.placements, noWin.spawnPoints)).toContain(
+      "a scripted mission needs a way to win (a trigger that ends the match with a win)",
+    );
   });
 });

@@ -18,14 +18,14 @@ export interface Trigger {
 }
 
 /** A trigger that only runs when something links to it (e.g. an object's interactTriggerId). */
-export function manualTrigger(id: string, actions: TriggerAction[], opts: { once?: boolean } = {}): Trigger {
+export function manualTrigger(id: string, actions: TriggerAction[], opts: { once?: boolean; conditions?: Trigger["conditions"] } = {}): Trigger {
   return {
     id,
     bDisabled: false,
     ...(opts.once ? { numExecutions: 1 } : {}),
     event: { eventId: EVENTS.manual.eventId },
     actions,
-    conditions: [],
+    conditions: opts.conditions ?? [],
   };
 }
 
@@ -69,6 +69,16 @@ export const Act = {
   /** Set variable `name` to `value` (a number or an {expression}). */
   setVar(name: string, value: number | string, delay = 0): TriggerAction {
     return { delay, gameEvent: { eventId: ACTIONS.setVar.eventId, id: name, value } };
+  },
+  /** Run another trigger (its conditions still apply). */
+  run(triggerId: string, delay = 0): TriggerAction {
+    return { delay, gameEvent: { eventId: ACTIONS.runTrigger.eventId, id: triggerId } };
+  },
+  /** End the match: a win for the players (team 0) or a loss. */
+  endMatch(outcome: "win" | "loss", text?: string, delay = 0): TriggerAction {
+    // FORMAT.md §4.2: result 1 win / 3 loss; condition 5 objective completed / 4 objective failed.
+    const g = outcome === "win" ? { result: 1, condition: 5, winningTeam: 0 } : { result: 3, condition: 4, winningTeam: 1 };
+    return { delay, gameEvent: { eventId: ACTIONS.endMatch.eventId, ...g, ...(text ? { conditionText: text } : {}) } };
   },
   /** On-screen message to everyone. BBCode like [color=yellow]..[/color] works. */
   message(text: string, delay = 0): TriggerAction {

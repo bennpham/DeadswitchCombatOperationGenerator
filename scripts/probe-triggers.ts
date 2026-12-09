@@ -8,6 +8,7 @@ import path from "node:path";
 import { ROOT, loadMap } from "../cli/data";
 import { GAME_VERSION } from "../src/catalog/items.generated";
 import { type GenerateParams, type GenerateResult, generateOperation } from "../src/generate";
+import { convertToMission } from "../src/triggers/mission";
 import { addRecipe } from "../src/triggers/recipes";
 import { triggerViews } from "../src/triggers/view";
 import { triggerWarnings, validateOperation } from "../src/validate";
@@ -116,6 +117,17 @@ const probes: { file: string; title: string; check: string[]; params: Partial<Ge
       "Walking into the first zone shows 'You roll the dice...', then a second later one of: an ambush (3 soldiers), a supply crate on the floor, or 'nothing happens'.",
       "Using the box further on rolls between a supply crate and nothing. Play it a few times: both outcomes come up ({randomInt} into a var, event 45 on its value).",
       "Exactly one outcome happens each time, never two.",
+    ],
+  },
+  {
+    file: "probe_mission_all_dead",
+    title: "Probe Mission All Dead",
+    params: { mission: "elimination", faction: "militia", difficulty: 1, allies: 0 },
+    edit: (r) => convertToMission(r),
+    check: [
+      "The op loads in the editor as Mission mode (not Elimination).",
+      "Killing every enemy shows 'Area clear. Mission accomplished.' and about 2 s later the match ends with a win.",
+      "It does NOT end before the last enemy dies ({teams.1.length} counts the living, checked 0.5 s after each kill).",
     ],
   },
 ];
