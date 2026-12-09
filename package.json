@@ -8,7 +8,9 @@
   "type": "module",
   "main": "dist/main/index.js",
   "scripts": {
+    "predev": "node -e \"require('electron')\"",
     "dev": "electron-vite dev",
+    "prestart": "node -e \"require('electron')\"",
     "start": "electron-vite preview",
     "build": "npm run typecheck && electron-vite build",
     "dist": "npm run build && electron-builder",
