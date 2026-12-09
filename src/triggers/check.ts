@@ -60,12 +60,17 @@ export function checkTriggers(map: DscMap): TriggerProblems {
     }
   };
 
+  // Triggers some action 41 runs.
+  const runBy = new Set(triggers.flatMap((t) => (t.actions ?? []).filter((a) => findAction(a.gameEvent)?.key === "runTrigger").map((a) => String(a.gameEvent.id))));
+
   for (const t of triggers) {
     const ev = findEvent(t.event);
     sure(`trigger ${t.id}: event`, ev, t.event);
     linksIn(`trigger ${t.id}: event`, ev, t.event);
-    if (ev?.key === "manual" && (t.conditions ?? []).length > 0) {
-      warnings.push(`trigger ${t.id}: its conditions may be ignored: it runs only when linked or run by another trigger, and Run trigger (41) skips conditions in game. Gate it with a tick trigger instead`);
+    if ((t.conditions ?? []).length > 0) {
+      // Run trigger (41) skips conditions (seen in game); a zone link checks them; a use link is untested.
+      if (runBy.has(t.id)) warnings.push(`trigger ${t.id}: Run trigger (41) runs it without checking its conditions (seen in game). Gate it with a tick trigger instead`);
+      else if (map.objects.some((o) => o.interactTriggerId === t.id)) warnings.push(`trigger ${t.id}: whether using an object checks its conditions is untested; a tick trigger checks them for sure`);
     }
     for (const c of t.conditions ?? []) {
       const op = OPERATORS.find((o) => o.op === c.operator);

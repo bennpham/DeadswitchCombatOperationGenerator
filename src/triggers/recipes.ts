@@ -417,7 +417,8 @@ const winAllDead: Recipe = {
       tickTrigger(
         check,
         [Act.enable(check, false), Act.message(String(values.message)), Act.endMatch("win", "All enemies eliminated", 2000)],
-        [{ target: "{teams.1.length}", operator: "==", value: 0 }],
+        // An empty team reads undefined, not 0 (seen 2026-12-09): `|| 0` makes it 0.
+        [{ target: "{teams.1.length || 0}", operator: "==", value: 0 }],
         { disabled: true },
       ),
     );

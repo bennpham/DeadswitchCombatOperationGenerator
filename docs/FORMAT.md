@@ -299,7 +299,7 @@ Seen in game (probe_trigger_links, 2026-12-09):
 
 - `numExecutions:1` means the trigger fires once. If it is missing or null, the trigger fires every time.
 - `conditions` are ANDed together. Operators: `==`, `!=`, `<=`, `===`. Presumably `<`, `>` and `>=` also work ❓.
-- **Conditions are checked when the trigger's own event fires it** (a kill, a tick, a var set: the stock patterns). **Action 41 skips them** (2026-12-09). Whether a link (`interactTriggerId`, a zone) checks them is untested ❓, so the builder doesn't rely on it: to gate a button or zone, set a var from it and check the var on a tick trigger.
+- **Conditions are checked when the trigger's own event fires it** (a kill, a tick, a var set: the stock patterns). **Action 41 skips them** (2026-12-09). A zone link (`playerCollideTriggerId`) does check them: a zone's trigger with a false condition stayed quiet (probe_trigger_freeform, 2026-12-09). An interact link is untested. The builder gates buttons and zones with a var checked on a tick trigger, which works either way.
 - `delay` is in **milliseconds**.
 - `"event":{"eventId":null}` makes a **manual trigger**. It runs only when something references it: a link field (§3.5), action 41, or a cinematic step.
 - Built-in global triggers can be referenced without defining them, for example `universal_create_fort`.
@@ -383,7 +383,7 @@ A cinematic step looks like this. `time` is in ms.
 Any string value can contain `{...}` expressions, which can be nested and support arithmetic and `||` defaults:
 - `{game.difficulty}` and `{game.players.length}`
 - `{vars.kills + 1}`
-- `{teams.1.length}`
+- `{teams.1.length}`: the living members of team 1. **Once the team is empty it reads `undefined`, not 0** (2026-12-09), so test `{teams.1.length || 0} == 0`
 - `{objects.evac_zone.x - 60}`, `{objects.heli.position}`, `{objects.{event.id}.type}`
 - `{event.id}`, `{event.playerId}`, `{event.pawnId}`, `{event.position.x || 0}`
 - `{players.{event.pawnId}.name}`

@@ -131,7 +131,7 @@ const probes: { file: string; title: string; check: string[]; params: Partial<Ge
     check: [
       "The op loads in the editor as Mission mode (not Elimination).",
       "Killing every enemy shows 'Area clear. Mission accomplished.' and about 2 s later the match ends with a win.",
-      "It does NOT end before the last enemy dies ({teams.1.length} counts the living, checked 0.5 s after each kill).",
+      "It does NOT end before the last enemy dies (a tick check on {teams.1.length || 0} == 0).",
     ],
   },
   {
@@ -193,16 +193,17 @@ const probes: { file: string; title: string; check: string[]; params: Partial<Ge
       r = addAction(r, "custom_2", "message", { message: "[color=lime]A tick trigger switched on by action 46 ran[/color]" });
       r = addTrigger(r);
       r = addAction(r, "custom_3", "enableTrigger", { id: "custom_2", bDisabled: false }, 3000);
-      // custom_4: a tick check that is on from the start: is {teams.1.length} == 0 ever true?
+      // custom_4: a tick check that is on from the start. The empty team reads undefined (seen
+      // 2026-12-09), so it reads {teams.1.length || 0}, as the win recipe now does.
       r = addTrigger(r, "tick");
-      r = editTrigger(r, "custom_4", { once: false, conditions: [{ target: "{teams.1.length}", operator: "==", value: "0" }] });
+      r = editTrigger(r, "custom_4", { once: false, conditions: [{ target: "{teams.1.length || 0}", operator: "==", value: "0" }] });
       r = addAction(r, "custom_4", "enableTrigger", { id: "custom_4", bDisabled: true });
       r = addAction(r, "custom_4", "message", { message: "[color=lime]Tick check saw teams.1.length == 0[/color]" });
       return r;
     },
     check: [
       "At about 3 s: 'A tick trigger switched on by action 46 ran' (once). Nothing: enabling a tick trigger doesn't work.",
-      "Kill enemies: each kill shows the count twice. Note the numbers, especially after the last enemy dies.",
+      "Kill enemies: each kill shows the count twice. After the last one it says undefined (seen 2026-12-09: an empty team has no length).",
       "After the last kill: 'Tick check saw teams.1.length == 0'? Then about 2 s later the mission's own win should come too.",
     ],
   },

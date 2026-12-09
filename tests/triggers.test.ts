@@ -248,7 +248,7 @@ describe("scripted missions", () => {
     const check = triggersOf(m).find((t) => t.id === "recipe_win_all_dead_1_check")!;
     expect(check.event).toEqual({ eventId: 5 });
     expect(check.bDisabled).toBe(true);
-    expect(check.conditions).toEqual([{ target: "{teams.1.length}", operator: "==", value: 0 }]);
+    expect(check.conditions).toEqual([{ target: "{teams.1.length || 0}", operator: "==", value: 0 }]);
     expect(check.actions.map((a) => a.gameEvent)).toEqual([
       { eventId: 46, id: check.id, bDisabled: true },
       expect.objectContaining({ eventId: 25, type: 3 }),

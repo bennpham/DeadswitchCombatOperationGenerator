@@ -91,7 +91,7 @@ export function addTrigger(result: GenerateResult, eventKey = "matchStart", fiel
 }
 
 export interface ConditionInput {
-  /** What to test, usually an {expression}: "{vars.kills}", "{teams.1.length}". */
+  /** What to test, usually an {expression}: "{vars.kills}", "{teams.1.length || 0}". */
   target: string;
   operator: string;
   /** Typed as text: 0, true and "5" are read as JSON, anything else stays text. */
