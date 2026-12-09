@@ -7,14 +7,12 @@ import { FLOOR_OFFSET } from "../catalog/offsets";
 import type { Vec2 } from "../core/types";
 import { nearestReachableSpot } from "../map/pick";
 import type { Trigger, TriggerAction } from "../ops/triggers";
-import { ACTION_LIST, type EnumSpec, EVENT_LIST, OPERATORS, findAction, findEvent, head } from "./catalog";
+import { ACTION_LIST, type EnumSpec, EVENT_LIST, LINK_KEYS, OPERATORS, findAction, findEvent, head } from "./catalog";
 import { type RawField, parseConditionValue, parseField } from "./fields";
 import { actionValues } from "./values";
 import { STEP_PREFIX, relinkSteps, stepsOf, unlinkStep } from "./steps";
 import { recipeGroup, triggerOrigin } from "./view";
 
-/** Fields that link an object to a trigger (FORMAT.md §3.5). */
-const LINK_KEYS = ["interactTriggerId", "playerCollideTriggerId", "killedTriggerId", "tickTriggerId"] as const;
 
 /**
  * Take a trigger out, with what only it used: its sensor zones, the links to it, the actions in

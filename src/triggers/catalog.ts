@@ -322,3 +322,26 @@ export function confidenceOf(spec: EnumSpec | undefined): Confidence {
 export function head(spec: { eventId: number | null; type?: number }): { eventId: number | null; type?: number } {
   return spec.type === undefined ? { eventId: spec.eventId } : { eventId: spec.eventId, type: spec.type };
 }
+
+// --- Object links (FORMAT.md §3.5): fields on a map object that run a trigger ---------
+
+export type LinkKey = "interactTriggerId" | "playerCollideTriggerId" | "killedTriggerId" | "tickTriggerId";
+
+export interface LinkSpec {
+  key: LinkKey;
+  /** "a player uses", completing "When ... <object>". */
+  verb: string;
+  /** For pickers: "Used (interact)". */
+  label: string;
+  confidence: Confidence;
+}
+
+export const LINKS: readonly LinkSpec[] = [
+  { key: "interactTriggerId", verb: "a player uses", label: "Used by a player (interact)", confidence: "verified" },
+  { key: "playerCollideTriggerId", verb: "a player walks into", label: "Touched by a player", confidence: "verified" },
+  { key: "killedTriggerId", verb: "someone destroys", label: "Destroyed", confidence: "verified" },
+  // FORMAT.md: "usually set at runtime through action 23"; set from the start it's untested.
+  { key: "tickTriggerId", verb: "every tick of", label: "Every tick (about 1 s)", confidence: "inferred" },
+];
+
+export const LINK_KEYS: readonly LinkKey[] = LINKS.map((l) => l.key);

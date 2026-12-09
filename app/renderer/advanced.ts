@@ -21,6 +21,7 @@ import {
 import type { ParamValue } from "../../src/triggers/recipes";
 import type { ActionPatch, TriggerPatch } from "../../src/triggers/edit";
 import type { RawField } from "../../src/triggers/fields";
+import type { LinkKey } from "../../src/triggers/catalog";
 import { triggerSection } from "./triggers";
 
 export interface AdvancedHandlers {
@@ -41,6 +42,12 @@ export interface AdvancedHandlers {
   /** True when the paste went in. */
   pasteTriggers(text: string, what: string): boolean;
   replaceTrigger(id: string, text: string, what: string): void;
+  linkObject(objectId: string, key: LinkKey, triggerId: string, what: string): void;
+  unlinkObject(objectId: string, key: LinkKey, what: string): void;
+  /** The object nearest a map point, if one is close. */
+  nearestObject(p: Vec2): { id: string } | undefined;
+  /** Show a note in the status line (not an edit). */
+  status(text: string): void;
   /** Forget the point picked on the preview. */
   clearPick(): void;
   /** Draw the tab again (after a change that isn't an edit, like picking a recipe). */

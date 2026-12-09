@@ -12,6 +12,7 @@ import { OPTION_CHOICES, OPTION_DEFAULTS, type OptionKey, type OptionValues, cli
 import { renderSvg } from "../../src/preview/svg";
 import { nearestReachableSpot } from "../../src/map/pick";
 import { pasteTriggers, replaceTrigger } from "../../src/triggers/paste";
+import { linkObject, nearestObject, unlinkObject } from "../../src/triggers/links";
 import { addAction, addTrigger, editAction, editTrigger, moveAction, moveStep, removeAction, removeTrigger } from "../../src/triggers/edit";
 import { convertToMission } from "../../src/triggers/mission";
 import { addRecipe } from "../../src/triggers/recipes";
@@ -320,6 +321,10 @@ function drawAdvanced(): void {
     removeAction: (id, index, what) => applyEdit((r) => removeAction(r, id, index), what),
     pasteTriggers: (text, what) => applyEdit((r) => pasteTriggers(r, text).result, what),
     replaceTrigger: (id, text, what) => applyEdit((r) => replaceTrigger(r, id, text), what),
+    linkObject: (objectId, key, triggerId, what) => applyEdit((r) => linkObject(r, objectId, key, triggerId), what),
+    unlinkObject: (objectId, key, what) => applyEdit((r) => unlinkObject(r, objectId, key), what),
+    nearestObject: (p) => (last ? nearestObject(last.result, p) : undefined),
+    status: (text) => setStatus(text, "error"),
     convertToMission: () => applyEdit((r) => convertToMission(r), "Now a scripted mission: it ends only by its triggers (to start with, a win when every enemy is dead)"),
     locate: (p) => {
       if (last) centerOn(last.result.envelope.data.map.bounds, p);

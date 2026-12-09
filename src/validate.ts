@@ -9,6 +9,7 @@ import type { Placement, SpawnPoint } from "./ops/context";
 import { type Trigger, isSpawnAction } from "./ops/triggers";
 import { NO_SPAWNS_MODES, SPAWN_TRIGGER_MODES, isValidHealthMult } from "./generate";
 import { KNOWN_WEATHER_VALUES } from "./ops/environment";
+import { LINK_KEYS } from "./triggers/catalog";
 import { checkTriggers, isBuiltInTrigger } from "./triggers/check";
 import { hasWinPath } from "./triggers/mission";
 
@@ -16,7 +17,7 @@ const FIXED_LENGTHS: Record<string, Record<string, number>> = {
   flags: { domination: 3, capture_the_flag: 2, headquarters: 3, frontline: 5 },
   bombs: { destruction: 4, demolition: 3 },
 };
-const TRIGGER_LINKS = ["interactTriggerId", "playerCollideTriggerId", "killedTriggerId", "tickTriggerId"] as const;
+const TRIGGER_LINKS = LINK_KEYS;
 
 export function validateOperation(
   env: Envelope,

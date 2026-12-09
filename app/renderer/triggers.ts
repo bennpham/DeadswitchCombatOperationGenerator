@@ -2,7 +2,7 @@
 // it fires, its conditions and its actions; enums not yet proven in game carry a mark.
 
 import type { GameModeId, Vec2 } from "../../src/core/types";
-import { ACTION_LIST, CONFIDENCE_MARK, type Confidence, EVENT_LIST, type EnumSpec, type FieldSpec, OPERATORS } from "../../src/triggers/catalog";
+import { ACTION_LIST, CONFIDENCE_MARK, type Confidence, EVENT_LIST, type EnumSpec, type FieldSpec, LINKS, type LinkKey, OPERATORS } from "../../src/triggers/catalog";
 import type { ActionPatch, ConditionInput, TriggerPatch } from "../../src/triggers/edit";
 import { type RawField, fieldInput } from "../../src/triggers/fields";
 import { type ParamValue, RECIPES, type Recipe, type RecipeParam } from "../../src/triggers/recipes";
@@ -46,6 +46,8 @@ const actionDrafts = new Map<string, ActionDraft>();
 const openActions = new Set<string>();
 /** What's in the paste box, and triggers whose JSON is open (with what was typed in it). */
 let pasteText = "";
+/** The object and link kind typed in each trigger's link box. */
+const linkDrafts = new Map<string, { objectId: string; key: LinkKey }>();
 const openJson = new Map<string, { base: string; text: string }>();
 
 export function triggerSection(view: AdvancedView, picked: Vec2 | null, h: AdvancedHandlers): HTMLElement {
@@ -265,6 +267,7 @@ function triggerCard(t: TriggerView, picked: Vec2 | null, h: AdvancedHandlers): 
       ...(t.conditions.length
         ? [el("p", { class: "trigger-label" }, "Only if:"), el("ul", { class: "trigger-list" }, ...t.conditions.map((c) => el("li", {}, c)))]
         : []),
+      linkBox(t, picked, h),
       el("p", { class: "trigger-label" }, t.actions.length ? "Do (in order; each waits its delay from when the trigger fires):" : "Do: nothing yet"),
       el("ol", { class: "trigger-list actions" }, ...t.actions.map((a) => actionItem(t, a, picked, h))),
       addActionBox(t, picked, h),
@@ -436,6 +439,47 @@ function actionFields(d: ActionDraft, current: Record<string, unknown>, picked: 
     ...(spec ? spec.fields.map((f) => fieldRow(f, d.fields, current[f.key], picked, h)) : []),
     row("Wait (s)", wait),
   ];
+}
+
+/** The objects that run this trigger, and a way to link another (typed, or the one at the picked point). */
+function linkBox(t: TriggerView, picked: Vec2 | null, h: AdvancedHandlers): HTMLElement {
+  const d = linkDrafts.get(t.id) ?? { objectId: "", key: "interactTriggerId" as LinkKey };
+  linkDrafts.set(t.id, d);
+  const items = t.links.map((l) => {
+    const name = el("span", { class: "objective-text", title: "Show it on the preview" }, `${l.label}: ${l.name} `, ...badge(l.confidence));
+    name.style.cursor = "pointer";
+    name.addEventListener("click", () => h.locate(l.position));
+    const un = el("button", { type: "button", class: "icon", title: "Unlink: the object no longer runs this trigger" }, "✕") as HTMLButtonElement;
+    un.addEventListener("click", () => h.unlinkObject(l.objectId, l.key, `Unlinked ${l.name} from ${t.id}`));
+    return el("li", {}, name, un);
+  });
+  const object = el("input", { class: "wide", value: d.objectId, list: "dl-objectId", placeholder: "object id" }) as HTMLInputElement;
+  object.addEventListener("change", () => (d.objectId = object.value.trim()));
+  const near = el("button", { type: "button", class: "icon", title: picked ? "The object nearest the point picked on the preview" : "Click the preview near an object first" }, "picked") as HTMLButtonElement;
+  near.disabled = !picked;
+  near.addEventListener("click", () => {
+    const o = h.nearestObject(picked!);
+    if (!o) return h.status("No object near the picked point: click closer to one.");
+    d.objectId = o.id;
+    h.redraw();
+  });
+  const kind = select([{ label: "Runs it when", ids: LINKS.map((l) => ({ id: l.key, label: l.confidence === "verified" ? l.label : `${l.label} 🟡` })) }], d.key, {}, (v) => (d.key = v as LinkKey));
+  const link = el("button", { type: "button" }, "Link") as HTMLButtonElement;
+  link.addEventListener("click", () => {
+    if (!d.objectId) return h.status("Type an object id, or pick one on the preview first.");
+    h.linkObject(d.objectId, d.key, t.id, `Linked ${d.objectId} to ${t.id}`);
+  });
+  const manual = t.eventKey === "manual";
+  return el(
+    "div",
+    { class: "recipe-box" },
+    el("p", { class: "trigger-label" }, t.links.length ? "Run by objects:" : "Run by objects: none"),
+    ...(items.length ? [el("ul", { class: "trigger-list objectives" }, ...items)] : []),
+    ...(manual ? [] : [el("p", { class: "hint group-note" }, 'To link objects, set When (below) to "Only when linked" first.')]),
+    row("Object", el("span", { class: "field-with" }, object, near)),
+    row("Runs it when", kind),
+    el("div", { class: "recipe-add" }, link),
+  );
 }
 
 /** The trigger as JSON: to copy, or to edit by hand and put back. */

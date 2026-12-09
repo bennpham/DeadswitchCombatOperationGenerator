@@ -7,6 +7,7 @@ import { addAction, addTrigger, customTriggerId, editAction, editTrigger, moveAc
 import { previewMarkers, summaryLines } from "../src/describe";
 import { convertToMission } from "../src/triggers/mission";
 import { type ParamValue, RECIPES, addRecipe } from "../src/triggers/recipes";
+import { linkObject, nearestObject, unlinkObject } from "../src/triggers/links";
 import { pasteTriggers, replaceTrigger, triggerJson } from "../src/triggers/paste";
 import { triggerViews } from "../src/triggers/view";
 import { triggerWarnings, validateOperation } from "../src/validate";
@@ -509,5 +510,72 @@ describe("trigger JSON and paste-in", () => {
     valid(next);
     expect(triggersOf(next).find((t) => t.id === "custom_1")).toEqual({ id: "custom_1", bDisabled: false, event: { eventId: 8 }, actions: edited.actions, conditions: [] });
     expect(() => replaceTrigger(r, "custom_1", "[1]")).toThrow(/isn't one trigger/);
+  });
+});
+
+describe("object links", () => {
+  /** A hostage op with a linked-only custom trigger that shows a message. */
+  const setup = () => {
+    let r = addTrigger(gen({ seed: 2, mission: "hostage", faction: "militia" }), "manual");
+    r = addAction(r, "custom_1", "message", { message: "Linked!" });
+    return r;
+  };
+  const crateOf = (r: GenerateResult) => r.envelope.data.map.objects.find((o) => o.type === "crate" && o.bGodMode !== true)!;
+
+  it("links an object so using it runs the trigger, and unlinks it", () => {
+    const r = setup();
+    const crate = crateOf(r);
+    let next = linkObject(r, crate.id, "interactTriggerId", "custom_1");
+    valid(next);
+    const linked = next.envelope.data.map.objects.find((o) => o.id === crate.id)!;
+    expect(linked).toMatchObject({ interactTriggerId: "custom_1", bInteractable: true, interactText: "Use" });
+    const view = triggerViews(next).find((v) => v.id === "custom_1")!;
+    expect(view.when).toMatch(/^When a player uses /);
+    expect(view.links).toEqual([expect.objectContaining({ objectId: crate.id, key: "interactTriggerId", confidence: "verified" })]);
+    next = unlinkObject(next, crate.id, "interactTriggerId");
+    valid(next);
+    const back = next.envelope.data.map.objects.find((o) => o.id === crate.id)!;
+    expect(back.interactTriggerId).toBeUndefined();
+    expect(back.bInteractable).toBeUndefined();
+  });
+
+  it("destroying and touching links work too; tick is unverified", () => {
+    const r = setup();
+    const crate = crateOf(r);
+    let next = linkObject(r, crate.id, "killedTriggerId", "custom_1");
+    next = linkObject(next, crate.id, "playerCollideTriggerId", "custom_1");
+    valid(next);
+    expect(triggerViews(next).find((v) => v.id === "custom_1")!.links.map((l) => l.key).sort()).toEqual(["killedTriggerId", "playerCollideTriggerId"]);
+    next = linkObject(next, crate.id, "tickTriggerId", "custom_1");
+    valid(next);
+    expect(triggerWarnings(next.envelope).some((w) => w.includes(`object ${crate.id}`))).toBe(true);
+    // Removing the trigger takes every link off.
+    const gone = removeTrigger(next, "custom_1");
+    valid(gone);
+    const o = gone.envelope.data.map.objects.find((x) => x.id === crate.id)!;
+    expect([o.killedTriggerId, o.playerCollideTriggerId, o.tickTriggerId, o.interactTriggerId]).toEqual([undefined, undefined, undefined, undefined]);
+  });
+
+  it("refuses links that wouldn't work", () => {
+    const r = setup();
+    const crate = crateOf(r);
+    const started = addTrigger(r); // custom_2, on match start
+    expect(() => linkObject(started, crate.id, "interactTriggerId", "custom_2")).toThrow(/Only when linked/);
+    expect(() => linkObject(r, "nope", "interactTriggerId", "custom_1")).toThrow(/No object/);
+    expect(() => linkObject(r, crate.id, "interactTriggerId", "nope")).toThrow(/No trigger/);
+    // A hostage already runs its reinforcements when picked up.
+    const hostage = r.envelope.data.map.objects.find((o) => o.bHostage === true && typeof o.interactTriggerId === "string")!;
+    expect(() => linkObject(r, hostage.id, "interactTriggerId", "custom_1")).toThrow(/unlink it from/);
+    const god = { ...crate, id: "god", bGodMode: true };
+    const withGod = structuredClone(r);
+    withGod.envelope.data.map.objects.push(god);
+    expect(() => linkObject(withGod, "god", "killedTriggerId", "custom_1")).toThrow(/can't be destroyed/);
+  });
+
+  it("finds the object nearest a picked point", () => {
+    const r = setup();
+    const crate = crateOf(r);
+    expect(nearestObject(r, { x: crate.position.x + 5, y: crate.position.y - 5 })?.id).toBe(crate.id);
+    expect(nearestObject(r, { x: 1e7, y: 1e7 })).toBeUndefined();
   });
 });

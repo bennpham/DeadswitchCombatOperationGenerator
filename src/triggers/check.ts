@@ -4,7 +4,7 @@
 
 import type { DscMap, MapObject } from "../core/types";
 import type { Trigger } from "../ops/triggers";
-import { CONFIDENCE_MARK, type EnumSpec, OPERATORS, findAction, findEvent } from "./catalog";
+import { CONFIDENCE_MARK, type EnumSpec, LINKS, OPERATORS, findAction, findEvent } from "./catalog";
 
 export interface TriggerProblems {
   errors: string[];
@@ -75,6 +75,15 @@ export function checkTriggers(map: DscMap): TriggerProblems {
       sure(what, spec, a.gameEvent);
       linksIn(what, spec, a.gameEvent);
     });
+  }
+
+  // Object links that aren't proven (a tick link set from the start).
+  for (const o of map.objects) {
+    for (const l of LINKS) {
+      if (l.confidence === "inferred" && typeof o[l.key] === "string") {
+        warnings.push(`object ${o.id}: "${l.label}" link to ${String(o[l.key])} is inferred, not yet proven in game (${CONFIDENCE_MARK.inferred})`);
+      }
+    }
   }
 
   // Every variable read is set somewhere (by action 45).

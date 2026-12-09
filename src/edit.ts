@@ -30,6 +30,7 @@ import { type EnemyRole, ENEMY_SKILL, type UnitContext, enemyBoss, enemyFields, 
 import { describeLoadout } from "./ops/loadout";
 import { type Trigger, isSpawnAction } from "./ops/triggers";
 import { STAGGER_MS } from "./ops/waves";
+import { LINK_KEYS } from "./triggers/catalog";
 import { stepViews } from "./triggers/steps";
 import { type TriggerRefs, type TriggerView, triggerOrigin, triggerRefs, triggerViews } from "./triggers/view";
 
@@ -813,7 +814,7 @@ export function dropTrigger(r: GenerateResult, id: string): void {
   map.triggers = triggers(r).filter((t) => t.id !== id);
   map.objects = map.objects.filter((o) => !(o.isSensor === true && o.playerCollideTriggerId === id));
   for (const o of map.objects) {
-    for (const key of ["interactTriggerId", "playerCollideTriggerId"]) if (o[key] === id) delete o[key];
+    for (const key of LINK_KEYS) if (o[key] === id) delete o[key];
   }
 }
 

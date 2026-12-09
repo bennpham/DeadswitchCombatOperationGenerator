@@ -4,7 +4,7 @@
 import type { MapObject, Vec2 } from "../core/types";
 import { type GenerateResult } from "../generate";
 import { type Trigger, type TriggerAction } from "../ops/triggers";
-import { type Confidence, type EnumSpec, findAction, findEvent } from "./catalog";
+import { type Confidence, type EnumSpec, LINKS, type LinkKey, findAction, findEvent } from "./catalog";
 import { actionValues } from "./values";
 import { conditionInput } from "./fields";
 
@@ -41,6 +41,8 @@ export interface TriggerView {
   conditionInputs: { target: string; operator: string; value: string }[];
   /** The trigger as the game's editor writes it. */
   json: string;
+  /** The objects that run it (used, touched, destroyed, ticking). */
+  links: { objectId: string; name: string; key: LinkKey; label: string; confidence: Confidence; position: Vec2 }[];
 }
 
 /** Ids a trigger field can point at, for the editor's pickers. */
@@ -68,12 +70,6 @@ export function triggerOrigin(id: string): TriggerOrigin {
   return "custom";
 }
 
-const LINKS: readonly (readonly [string, string])[] = [
-  ["playerCollideTriggerId", "a player walks into"],
-  ["interactTriggerId", "a player uses"],
-  ["killedTriggerId", "someone destroys"],
-  ["tickTriggerId", "every tick of"],
-];
 
 export function triggerViews(result: GenerateResult): TriggerView[] {
   const map = result.envelope.data.map;
@@ -85,7 +81,7 @@ export function triggerViews(result: GenerateResult): TriggerView[] {
     let when: string;
     let position: Vec2 | undefined;
     if (ev?.key === "manual") {
-      const linked = map.objects.flatMap((o) => LINKS.filter(([k]) => o[k] === t.id).map(([, verb]) => ({ o, verb })));
+      const linked = map.objects.flatMap((o) => LINKS.filter((l) => o[l.key] === t.id).map(({ verb }) => ({ o, verb })));
       const runBy = triggers.filter((x) => (x.actions ?? []).some((a) => findAction(a.gameEvent)?.key === "runTrigger" && a.gameEvent.id === t.id));
       const parts = [
         ...linked.map(({ o, verb }) => `${verb} ${objectName(o)}`),
@@ -112,6 +108,16 @@ export function triggerViews(result: GenerateResult): TriggerView[] {
       eventValues: Object.fromEntries(Object.entries(t.event).filter(([k]) => k !== "eventId" && k !== "type")),
       conditionInputs: (t.conditions ?? []).map((c) => ({ target: c.target, operator: c.operator, value: conditionInput(c.value) })),
       json: JSON.stringify(t, null, 2),
+      links: map.objects.flatMap((o) =>
+        LINKS.filter((l) => o[l.key] === t.id).map((l) => ({
+          objectId: o.id,
+          name: objectName(o),
+          key: l.key,
+          label: l.label,
+          confidence: l.confidence,
+          position: { x: o.position.x, y: o.position.y },
+        })),
+      ),
     };
   });
 }
@@ -170,9 +176,10 @@ function fieldText(spec: EnumSpec, values: Record<string, unknown>): string {
   return parts.length ? `: ${parts.join(", ")}` : "";
 }
 
-function objectName(o: MapObject): string {
+export function objectName(o: MapObject): string {
   if (o.isSensor === true && o.type === "shape") return `zone ${o.id}`;
   if (o.bHostage === true) return `hostage ${o.id}`;
   if (o.type === "crate") return `${String(o.crateType ?? "")} crate ${o.id}`.trim();
+  if (typeof o.frame === "string") return `${o.frame.replace(/_/g, " ")} ${o.id}`;
   return `${o.type} ${o.id}`;
 }
