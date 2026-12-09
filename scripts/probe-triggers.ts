@@ -149,6 +149,27 @@ const probes: { file: string; title: string; check: string[]; params: Partial<Ge
       "'Objective complete.' shows between steps; 'All objectives complete. Mission accomplished.' at the end.",
     ],
   },
+  {
+    file: "probe_mission_hold_and_lose",
+    title: "Probe Mission Hold And Lose",
+    params: { mission: "hostage", faction: "militia", difficulty: 1, allies: 2, ambushes: 0, reinforcements: "off" },
+    edit: (r) => {
+      let m = convertToMission(r);
+      m = addRecipe(m, "obj_hold", { text: "Hold out for 60 s", seconds: 60, size: 2, every: 30 });
+      return addRecipe(m, "loss_friendly", { who: "allies", text: "An ally went down" });
+    },
+    check: [
+      "'Hold out for 60 s' shows at the start; 2 soldiers come at about 2 s and 32 s. After 60 s the match ends with a win.",
+      "Replay and let an ally die (shoot it with friendly fire, or let enemies): 'An ally went down.' shows and the match ends with a loss.",
+    ],
+  },
+  {
+    file: "probe_mission_timer",
+    title: "Probe Mission Timer",
+    params: { mission: "hostage", faction: "militia", difficulty: 1, allies: 0, ambushes: 0, reinforcements: "off" },
+    edit: (r) => addRecipe(addRecipe(convertToMission(r), "obj_reach", { text: "Don't go here: wait for the timer" }), "loss_timer", { minutes: 2 }),
+    check: ["Stay at the start. '60 seconds left!' at 1:00, '10 seconds left!' at 1:50, then 'Out of time.' and the match ends with a loss at 2:00."],
+  },
 ];
 
 for (const probe of probes) {

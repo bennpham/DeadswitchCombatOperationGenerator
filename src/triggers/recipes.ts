@@ -168,8 +168,7 @@ const timedWave: Recipe = {
       const at = (Number(values.first) + w * Number(values.every)) * 1000;
       actions.push(Act.message(String(values.message), at), ...waveActions(ctx, faction, [spot], Number(values.size), "timed wave", at));
     }
-    // One spawn point however many waves (waveActions records it per wave).
-    ctx.spawnPoints.splice(0, ctx.spawnPoints.length, ...ctx.spawnPoints.filter((p, i, all) => all.findIndex((q) => q.x === p.x && q.y === p.y && q.label === p.label) === i));
+    dedupeSpawnPoints(ctx);
     ctx.triggers.push(matchStartTrigger(triggerId, actions));
   },
 };
@@ -510,6 +509,94 @@ const objDestroy: Recipe = {
   },
 };
 
+const objHold: Recipe = {
+  id: "obj_hold",
+  label: "Objective: hold out",
+  help: `Survive for a time once this objective is up, optionally against waves coming from the spot. ${STEP_HELP}`,
+  group: "Mission",
+  missionOnly: true,
+  spawns: (v) => Number(v.size) > 0,
+  params: [
+    { key: "text", label: "Objective text", kind: "text", default: "Hold out until extraction" },
+    { key: "seconds", label: "For (s)", kind: "number", default: 90, min: 10, max: 1800, integer: true },
+    { key: "size", label: "Wave size (0 = none)", kind: "number", default: 3, min: 0, max: 12, integer: true },
+    { key: "every", label: "A wave every (s)", kind: "number", default: 30, min: 10, max: 600, integer: true },
+    ENEMIES_PARAM,
+  ],
+  autoSpot: deepSpot,
+  build({ r, ctx, spot, triggerId, sub, values }) {
+    const seconds = Number(values.seconds);
+    const check = sub("check");
+    const onStart: TriggerAction[] = [Act.run(check, seconds * 1000)];
+    if (Number(values.size) > 0) {
+      const faction = waveFaction(r, values.enemies!);
+      for (let at = 0; at < seconds; at += Number(values.every)) {
+        onStart.push(...waveActions(ctx, faction, [spot], Number(values.size), "hold-out wave", at * 1000 + 2000));
+      }
+      dedupeSpawnPoints(ctx);
+    }
+    addStep(ctx, { id: triggerId, text: String(values.text), onStart, mechanics: [manualTrigger(check, [completeObjective(triggerId)])] });
+  },
+};
+
+/** Fail when one of these friendlies dies. */
+const lossFriendly: Recipe = {
+  id: "loss_friendly",
+  label: "Lose: if a friendly dies",
+  help: "The mission fails the moment one of the allies (or hostages) is killed.",
+  group: "Mission",
+  missionOnly: true,
+  noSpot: true,
+  params: [
+    { key: "who", label: "Who", kind: "choice", default: "allies", choices: [{ id: "allies", label: "Any ally" }, { id: "hostages", label: "Any hostage" }, { id: "both", label: "Any ally or hostage" }] },
+    { key: "text", label: "Failure text", kind: "text", default: "A friendly was killed" },
+  ],
+  build({ r, ctx, triggerId, sub, values }) {
+    const map = r.envelope.data.map;
+    const who = values.who;
+    const ids = r.placements
+      .filter((p) => ((who === "allies" || who === "both") && p.kind === "ally") || ((who === "hostages" || who === "both") && p.kind === "hostage"))
+      .map((p) => p.id)
+      .filter((id) => map.objects.some((o) => o.id === id));
+    if (ids.length === 0) throw new Error(`This op has no ${who === "both" ? "allies or hostages" : who}`);
+    // One trigger per friendly (24/50 on its id, proven); the first is the group's main one.
+    ids.forEach((id, i) => {
+      ctx.triggers.push(onKilledTrigger(i === 0 ? triggerId : sub(`${i + 1}`), id, [Act.message(`[color=red]${String(values.text)}.[/color]`), Act.endMatch("loss", String(values.text), 1500)]));
+    });
+  },
+};
+
+const lossTimer: Recipe = {
+  id: "loss_timer",
+  label: "Lose: when time runs out",
+  help: "The mission fails after this long, with warnings a minute and ten seconds before. Shorter than the op's time limit.",
+  group: "Mission",
+  missionOnly: true,
+  noSpot: true,
+  params: [
+    { key: "minutes", label: "Minutes", kind: "number", default: 10, min: 1, max: 60, integer: true },
+    { key: "text", label: "Failure text", kind: "text", default: "Out of time" },
+  ],
+  build({ r, ctx, triggerId, values }) {
+    const ms = Number(values.minutes) * 60_000;
+    if (ms >= r.summary.timeLimit * 60_000) throw new Error(`Make it shorter than the op's ${r.summary.timeLimit} min time limit`);
+    const warnings = [60_000, 10_000].filter((w) => w < ms).map((w) => Act.message(`[color=orange]${w / 1000} seconds left![/color]`, ms - w));
+    ctx.triggers.push(matchStartTrigger(triggerId, [...warnings, Act.message(`[color=red]${String(values.text)}.[/color]`, ms), Act.endMatch("loss", String(values.text), ms + 1500)]));
+  },
+};
+
+/** One spawn point per place, however many waves spawn there (waveActions records one per call). */
+function dedupeSpawnPoints(ctx: BuildContext): void {
+  const seen = new Set<string>();
+  const unique = ctx.spawnPoints.filter((p) => {
+    const key = `${p.x},${p.y},${p.offset}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+  ctx.spawnPoints.splice(0, ctx.spawnPoints.length, ...unique);
+}
+
 export const RECIPES: readonly Recipe[] = [
   messageZone,
   ambushZone,
@@ -523,6 +610,9 @@ export const RECIPES: readonly Recipe[] = [
   objReach,
   objUse,
   objDestroy,
+  objHold,
+  lossFriendly,
+  lossTimer,
 ];
 
 // --- Adding one ------------------------------------------------------------------
@@ -536,11 +626,11 @@ export function addRecipe(result: GenerateResult, recipeId: string, values: Reco
   if (!recipe) throw new Error(`Unknown recipe "${recipeId}"`);
   const checked = checkValues(recipe, values);
   const mode = result.envelope.data.gameModeID;
+  if (recipe.missionOnly && mode !== "mission") throw new Error(`${recipe.label} is for scripted missions: convert the op to a mission first`);
   const spawns = typeof recipe.spawns === "function" ? recipe.spawns(checked) : recipe.spawns === true;
   if (spawns && NO_SPAWNS_MODES.includes(mode)) {
     throw new Error(`${recipe.label} spawns enemies, which ${mode} doesn't count (killing them would end it sooner)`);
   }
-  if (recipe.missionOnly && mode !== "mission") throw new Error(`${recipe.label} is for scripted missions: convert the op to a mission first`);
   const r = cloneResult(result);
   const map = r.envelope.data.map;
   map.triggers ??= [];

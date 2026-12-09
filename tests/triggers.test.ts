@@ -257,4 +257,21 @@ describe("scripted missions", () => {
     valid(noDestroy);
     expect(triggersOf(noDestroy).find((x) => x.id === "recipe_obj_use_1_done")!.actions[1]!.gameEvent).toMatchObject({ eventId: 9, result: 1 });
   });
+
+  it("hold out completes on a timer, and losses end the match", () => {
+    const m = convertToMission(gen({ seed: 14, mission: "hostage", faction: "militia", allies: 2, ambushes: 0 }));
+    const r = add(add(add(m, "obj_hold", { seconds: 60, size: 2, every: 20 }), "loss_friendly", { who: "both" }), "loss_timer", { minutes: 5 });
+    valid(r);
+    const t = (id: string) => triggersOf(r).find((x) => x.id === id)!;
+    const start = t("recipe_obj_hold_1_start");
+    expect(start.actions.find((a) => a.gameEvent.eventId === 41)).toMatchObject({ delay: 60000, gameEvent: { id: "recipe_obj_hold_1_check" } });
+    expect(start.actions.filter((a) => a.gameEvent.eventId === 21)).toHaveLength(6);
+    // Allies (2) and the hostage: one loss trigger each.
+    const losses = triggersOf(r).filter((x) => x.id.startsWith("recipe_loss_friendly_1"));
+    expect(losses).toHaveLength(3);
+    expect(losses.every((x) => x.actions[1]!.gameEvent.result === 3)).toBe(true);
+    const timer = t("recipe_loss_timer_1");
+    expect(timer.actions.map((a) => a.delay)).toEqual([240000, 290000, 300000, 301500]);
+    expect(() => add(m, "loss_timer", { minutes: 60 })).toThrow(/shorter than/);
+  });
 });
