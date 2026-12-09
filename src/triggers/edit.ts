@@ -10,6 +10,7 @@ import type { Trigger, TriggerAction } from "../ops/triggers";
 import { ACTION_LIST, type EnumSpec, EVENT_LIST, LINK_KEYS, OPERATORS, findAction, findEvent, head } from "./catalog";
 import { type RawField, parseConditionValue, parseField } from "./fields";
 import { actionValues } from "./values";
+import { syncUses } from "./links";
 import { STEP_PREFIX, relinkSteps, stepsOf, unlinkStep } from "./steps";
 import { recipeGroup, triggerOrigin } from "./view";
 
@@ -136,6 +137,8 @@ export function editTrigger(result: GenerateResult, id: string, patch: TriggerPa
   if (patch.once !== undefined) {
     if (patch.once) t.numExecutions = 1;
     else delete t.numExecutions;
+    // Its buttons follow: used up after one use, or usable every time.
+    for (const o of r.envelope.data.map.objects) if (o.interactTriggerId === id) syncUses(o, t);
   }
   if (patch.disabled !== undefined) t.bDisabled = patch.disabled;
   if (patch.conditions) t.conditions = patch.conditions.map(parseCondition);

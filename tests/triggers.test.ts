@@ -530,7 +530,7 @@ describe("object links", () => {
     const linked = next.envelope.data.map.objects.find((o) => o.id === crate.id)!;
     expect(linked).toMatchObject({ interactTriggerId: "custom_1", bInteractable: true, interactText: "Use" });
     const view = triggerViews(next).find((v) => v.id === "custom_1")!;
-    expect(view.when).toMatch(/^When a player uses /);
+    expect(view.when).toMatch(/^When someone uses /);
     expect(view.links).toEqual([expect.objectContaining({ objectId: crate.id, key: "interactTriggerId", confidence: "verified" })]);
     next = unlinkObject(next, crate.id, "interactTriggerId");
     valid(next);
@@ -614,5 +614,25 @@ describe("place and link", () => {
     expect(() => placeLinked(r, "custom_1", "button", undefined, " ")).toThrow(/1 to 40/);
     expect(() => placeLinked(r, "custom_1", "barrel", { x: 1e7, y: 1e7 })).toThrow(/isn't near a floor/);
     expect(() => placeLinked(r, "nope", "barrel")).toThrow(/No trigger/);
+  });
+});
+
+describe("one-use buttons", () => {
+  it("a button for a run-once trigger is used up after one use; every time makes it unlimited", () => {
+    let r = addTrigger(gen({ seed: 2, mission: "hostage", faction: "militia" }), "manual"); // runs once
+    r = placeLinked(r, "custom_1", "button", undefined, "Call supplies");
+    const button = () => r.envelope.data.map.objects.find((o) => o.interactTriggerId === "custom_1")!;
+    expect(button().uses).toBe(1);
+    r = editTrigger(r, "custom_1", { once: false });
+    valid(r);
+    expect(button().uses).toBeUndefined();
+    r = editTrigger(r, "custom_1", { once: true });
+    expect(button().uses).toBe(1);
+    // Linking an existing object does the same; unlinking takes it off.
+    const crate = r.envelope.data.map.objects.find((o) => o.type === "crate" && o.bGodMode !== true && o.interactTriggerId === undefined)!;
+    r = linkObject(r, crate.id, "interactTriggerId", "custom_1");
+    expect(r.envelope.data.map.objects.find((o) => o.id === crate.id)!.uses).toBe(1);
+    r = unlinkObject(r, crate.id, "interactTriggerId");
+    expect(r.envelope.data.map.objects.find((o) => o.id === crate.id)!.uses).toBeUndefined();
   });
 });

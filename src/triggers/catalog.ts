@@ -329,7 +329,7 @@ export type LinkKey = "interactTriggerId" | "playerCollideTriggerId" | "killedTr
 
 export interface LinkSpec {
   key: LinkKey;
-  /** "a player uses", completing "When ... <object>". */
+  /** "someone uses", completing "When ... <object>". */
   verb: string;
   /** For pickers: "Used (interact)". */
   label: string;
@@ -337,7 +337,7 @@ export interface LinkSpec {
 }
 
 export const LINKS: readonly LinkSpec[] = [
-  { key: "interactTriggerId", verb: "a player uses", label: "Used by a player (interact)", confidence: "verified" },
+  { key: "interactTriggerId", verb: "someone uses", label: "Used (by a player, or an ally)", confidence: "verified" },
   { key: "playerCollideTriggerId", verb: "a player walks into", label: "Touched by a player", confidence: "verified" },
   { key: "killedTriggerId", verb: "someone destroys", label: "Destroyed", confidence: "verified" },
   // FORMAT.md: "usually set at runtime through action 23"; set from the start it's untested.

@@ -1,4 +1,4 @@
-// Links from map objects to triggers (FORMAT.md §3.5): a player uses the object, touches it, it is
+// Links from map objects to triggers (FORMAT.md §3.5): someone uses the object, touches it, it is
 // destroyed, or it ticks, and the linked trigger runs. Pure edits, like src/triggers/edit.ts.
 
 import { FLOOR_OFFSET } from "../catalog/offsets";
@@ -9,6 +9,7 @@ import { addAt } from "../ops/context";
 import { addFloorZone } from "../ops/waves";
 import { cloneResult, finish, triggers } from "../edit";
 import type { GenerateResult } from "../generate";
+import type { Trigger } from "../ops/triggers";
 import { LINKS, type LinkKey, type LinkSpec, findEvent } from "./catalog";
 import { PICK_RANGE, buildContextFor, routeSpot } from "./recipes";
 import { objectName } from "./view";
@@ -50,6 +51,19 @@ function link(r: GenerateResult, objectId: string, key: LinkKey, triggerId: stri
     for (const [k, v] of Object.entries(INTERACT_DEFAULTS)) if (o[k] === undefined) o[k] = v;
   }
   o[key] = triggerId;
+  if (key === "interactTriggerId") syncUses(o, t);
+}
+
+/**
+ * A usable object linked to a trigger that runs once is used up after one use (`uses: 1`), so the
+ * game shows it's spent: allies press buttons too (seen in game 2026-12-09), and a button that
+ * looks usable but does nothing reads as broken. A trigger that runs every time leaves it unlimited.
+ * Hostages keep their own pickup.
+ */
+export function syncUses(o: MapObject, t: Trigger): void {
+  if (o.bHostage === true || o.type === "character") return;
+  if (t.numExecutions === 1) o.uses = 1;
+  else delete o.uses;
 }
 
 export type PlaceKind = "button" | "barrel" | "zone";

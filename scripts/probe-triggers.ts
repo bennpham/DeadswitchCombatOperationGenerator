@@ -212,7 +212,8 @@ const probes: { file: string; title: string; check: string[]; params: Partial<Ge
     // Objects placed and linked by hand (src/triggers/links.ts): blow it up, press it, walk in.
     file: "probe_trigger_links",
     title: "Probe Linked Objects",
-    params: { mission: "hostage", faction: "militia", difficulty: 1, ambushes: 0, reinforcements: "off" },
+    // No allies: they press buttons too, before you get there.
+    params: { mission: "hostage", faction: "militia", difficulty: 1, allies: 0, ambushes: 0, reinforcements: "off" },
     edit: (r) => {
       // custom_1: a barrel; blowing it up shakes the screen and shows a message.
       r = addTrigger(r, "manual");
@@ -231,7 +232,8 @@ const probes: { file: string; title: string; check: string[]; params: Partial<Ge
       return placeLinked(r, "custom_3", "zone", ahead(r, 1100));
     },
     check: [
-      "A few steps ahead, a box says 'Call supplies': use it. 'Supplies inbound...' shows, and an ammo crate appears next to it 2 s later. Using it again does nothing (it runs once).",
+      "A few steps ahead, a box says 'Call supplies': use it. 'Supplies inbound...' shows, and an ammo crate appears next to it 2 s later.",
+      "Go back to the box: it no longer offers to be used (uses: 1, spent). Say if it still shows its prompt.",
       "Shoot the explosive barrel further on: it blows up, 'Boom: the barrel's trigger ran.' shows in orange, and the screen shakes.",
       "Walk on: 'You walked into the linked zone.' shows once.",
     ],
