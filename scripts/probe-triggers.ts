@@ -233,7 +233,7 @@ const probes: { file: string; title: string; check: string[]; params: Partial<Ge
     },
     check: [
       "A few steps ahead, a box says 'Call supplies': use it. 'Supplies inbound...' shows, and an ammo crate appears next to it 2 s later.",
-      "Go back to the box: it no longer offers to be used (the trigger switched it off). Say if it still shows its prompt.",
+      "Go back to the box: it no longer offers to be used (the trigger switched it off). Passed 2026-12-09.",
       "Shoot the explosive barrel further on: it blows up, 'Boom: the barrel's trigger ran.' shows in orange, and the screen shakes.",
       "Walk on: 'You walked into the linked zone.' shows once.",
     ],

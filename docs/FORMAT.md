@@ -282,7 +282,7 @@ Any obstacle or shape can become an interactable. These fields can be set from t
 
 Seen in game (probe_trigger_links, 2026-12-09):
 - `interactTriggerId` on a placed `box_small` obstacle (`bInteractable`, `interactText`) runs the trigger when used ✅. **Allied bots use interactables too**: an ally pressed the button before the player got there.
-- `uses: 1` did **not** stop the box being used again (its run-once trigger just didn't run). So a button for a run-once trigger is switched off by that trigger's first action, `23` with `data:{bInteractable:false}` (the app adds it; awaiting a playtest 🟡).
+- `uses: 1` did **not** stop the box being used again (its run-once trigger just didn't run). So a button for a run-once trigger is switched off by that trigger's first action, `23` with `data:{bInteractable:false}` (the app adds it). After one use the prompt is gone ✅.
 - `killedTriggerId` on a placed `barrel_explosive` runs the trigger when the barrel is blown up ✅.
 - `playerCollideTriggerId` on a walk-in sensor zone runs its run-once trigger once ✅.
 
