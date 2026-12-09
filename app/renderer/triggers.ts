@@ -2,10 +2,12 @@
 // it fires, its conditions and its actions; enums not yet proven in game carry a mark.
 
 import type { GameModeId, Vec2 } from "../../src/core/types";
-import { CONFIDENCE_MARK, type Confidence } from "../../src/triggers/catalog";
+import { CONFIDENCE_MARK, type Confidence, EVENT_LIST, type FieldSpec, OPERATORS } from "../../src/triggers/catalog";
+import type { ConditionInput, TriggerPatch } from "../../src/triggers/edit";
+import { type RawField, fieldInput } from "../../src/triggers/fields";
 import { type ParamValue, RECIPES, type Recipe, type RecipeParam } from "../../src/triggers/recipes";
 import type { AdvancedView } from "../../src/edit";
-import type { TriggerView } from "../../src/triggers/view";
+import type { TriggerRefs, TriggerView } from "../../src/triggers/view";
 import { type AdvancedHandlers, el, group, row, select } from "./advanced";
 
 const ORIGIN_LABEL: Record<TriggerView["origin"], string> = { generated: "generated", recipe: "recipe", custom: "custom" };
@@ -22,6 +24,15 @@ const openCards = new Set<string>();
 let recipeId = RECIPES[0]!.id;
 const recipeValues = new Map<string, Record<string, ParamValue>>();
 
+/** What the user typed in a trigger's editor and hasn't applied yet, while the trigger stays as it was. */
+interface Draft {
+  base: string;
+  event: string;
+  fields: Record<string, RawField>;
+  conditions: ConditionInput[];
+}
+const drafts = new Map<string, Draft>();
+
 export function triggerSection(view: AdvancedView, picked: Vec2 | null, h: AdvancedHandlers): HTMLElement {
   const { triggers: views, mode } = view;
   const children: HTMLElement[] = [
@@ -29,6 +40,8 @@ export function triggerSection(view: AdvancedView, picked: Vec2 | null, h: Advan
     modeLine(mode, h),
     ...(mode === "mission" ? [objectiveList(view.steps, h)] : []),
     addBox(mode, picked, h),
+    newTriggerLine(views, h),
+    datalists(view.refs),
   ];
   if (views.length === 0) children.push(el("p", { class: "hint group-note" }, "None."));
   for (const t of views) children.push(triggerCard(t, h));
@@ -118,6 +131,33 @@ function addBox(mode: GameModeId, picked: Vec2 | null, h: AdvancedHandlers): HTM
   return box;
 }
 
+/** Start a trigger from scratch (for those who know the editor's triggers). */
+function newTriggerLine(views: TriggerView[], h: AdvancedHandlers): HTMLElement {
+  const add = el("button", { type: "button", class: "icon", title: "A trigger of your own: runs once at match start until you change it" }, "New trigger") as HTMLButtonElement;
+  add.addEventListener("click", () => {
+    const taken = new Set(views.map((v) => v.id));
+    let n = 1;
+    while (taken.has(`custom_${n}`)) n++;
+    openCards.add(`custom_${n}`);
+    h.addTrigger(`Added trigger custom_${n}`);
+  });
+  return el("p", { class: "hint group-note" }, add, " Or write one by hand: pick its event and conditions in its card.");
+}
+
+/** Suggestions for id fields: the op's objects, triggers, variables and objectives. */
+function datalists(refs: TriggerRefs): HTMLElement {
+  const list = (id: string, items: readonly (string | { id: string; label: string })[]) =>
+    el("datalist", { id }, ...items.map((x) => (typeof x === "string" ? new Option(x, x) : new Option(x.label, x.id))));
+  return el(
+    "div",
+    { hidden: "" },
+    list("dl-objectId", refs.objects),
+    list("dl-triggerId", refs.triggers),
+    list("dl-varId", refs.vars),
+    list("dl-objectiveId", refs.objectives),
+  );
+}
+
 function clearButton(h: AdvancedHandlers): HTMLElement {
   const clear = el("button", { type: "button", class: "icon", title: "Forget the picked point (Esc)" }, "clear") as HTMLButtonElement;
   clear.addEventListener("click", () => h.clearPick());
@@ -188,9 +228,134 @@ function triggerCard(t: TriggerView, h: AdvancedHandlers): HTMLElement {
           el("li", {}, `${a.delay ? `+${(a.delay / 1000).toFixed(1)} s ` : ""}${a.label}${a.detail ? `: ${a.detail}` : ""} `, ...badge(a.confidence)),
         ),
       ),
+      triggerEditor(t, h),
     ),
   );
   return card;
+}
+
+/** The free-form editor: event, its fields, conditions (applied together), how often, on or off. */
+function triggerEditor(t: TriggerView, h: AdvancedHandlers): HTMLElement {
+  const base = JSON.stringify([t.eventKey, t.eventValues, t.conditionInputs]);
+  let draft = drafts.get(t.id);
+  if (!draft || draft.base !== base) {
+    draft = { base, event: t.eventKey ?? "", fields: {}, conditions: t.conditionInputs.map((c) => ({ ...c })) };
+    drafts.set(t.id, draft);
+  }
+  const d = draft;
+  const spec = EVENT_LIST.find((e) => e.key === d.event);
+
+  const usable = EVENT_LIST.filter((e) => e.confidence !== "unknown");
+  const eventPicker = select(
+    [
+      { label: "Proven in game", ids: usable.filter((e) => e.confidence === "verified").map((e) => ({ id: e.key, label: e.label })) },
+      { label: "Unverified (playtest it)", ids: usable.filter((e) => e.confidence === "inferred").map((e) => ({ id: e.key, label: `${e.label} 🟡` })) },
+    ],
+    d.event,
+    t.eventKey ? {} : { empty: "Unknown event: pick one" },
+    (v) => {
+      d.event = v;
+      d.fields = {};
+      h.redraw();
+    },
+  );
+
+  const once = select([{ label: "Runs", ids: [{ id: "once", label: "the first time only" }, { id: "always", label: "every time" }] }], t.once ? "once" : "always", {}, (v) =>
+    h.editTrigger(t.id, { once: v === "once" }, `${t.id} now runs ${v === "once" ? "once" : "every time"}`),
+  );
+  const off = el("input", { type: "checkbox" }) as HTMLInputElement;
+  off.checked = t.disabled;
+  off.title = "A disabled trigger does nothing until an Enable action turns it on";
+  off.addEventListener("change", () => h.editTrigger(t.id, { disabled: off.checked }, `${t.id} ${off.checked ? "disabled" : "enabled"}`));
+
+  const apply = el("button", { type: "button" }, "Apply") as HTMLButtonElement;
+  apply.addEventListener("click", () => {
+    const patch: TriggerPatch = { conditions: d.conditions.map((c) => ({ ...c })) };
+    if (d.event) {
+      patch.event = d.event;
+      patch.fields = { ...d.fields };
+    }
+    h.editTrigger(t.id, patch, `Changed trigger ${t.id}`);
+  });
+  const reset = el("button", { type: "button", class: "icon", title: "Forget what you typed" }, "reset") as HTMLButtonElement;
+  reset.addEventListener("click", () => {
+    drafts.delete(t.id);
+    h.redraw();
+  });
+
+  const note =
+    t.origin === "custom"
+      ? []
+      : [el("p", { class: "hint group-note" }, t.origin === "recipe" ? "Made by a recipe: changes here are yours to keep working (moving an objective rewrites its step)." : "Made by the generator: changes here are yours to keep working.")];
+  return el(
+    "div",
+    { class: "trigger-editor" },
+    el("p", { class: "trigger-label" }, "Edit"),
+    ...note,
+    row("Runs", once),
+    row("Disabled", el("span", { class: "check" }, off)),
+    row("When", eventPicker),
+    ...(spec ? spec.fields.map((f) => fieldRow(f, d.fields, t.eventKey === spec.key ? t.eventValues[f.key] : undefined)) : []),
+    conditionRows(d, h),
+    el("div", { class: "recipe-add" }, apply, reset, el("span", { class: "hint" }, " the event and conditions together")),
+  );
+}
+
+/** One typed field; what's typed lands in `values` (keyed by field) until Apply. */
+function fieldRow(f: FieldSpec, values: Record<string, RawField>, current: unknown): HTMLElement {
+  const shown = values[f.key] ?? fieldInput(f, current);
+  const label = f.optional ? `${f.label} (optional)` : f.label;
+  if (f.kind === "bool") {
+    const box = el("input", { type: "checkbox" }) as HTMLInputElement;
+    box.checked = shown === true;
+    box.addEventListener("change", () => (values[f.key] = box.checked));
+    return row(label, el("span", { class: "check" }, box));
+  }
+  if (f.kind === "team") {
+    const teams = [{ label: "Team", ids: [{ id: "0", label: "players and allies (0)" }, { id: "1", label: "enemies (1)" }] }];
+    return row(label, select(teams, String(shown), f.optional ? { empty: "any" } : {}, (v) => (values[f.key] = v)));
+  }
+  const input = el("input", { class: "wide", value: String(shown), placeholder: PLACEHOLDER[f.kind] ?? "" }) as HTMLInputElement;
+  if (LISTS.has(f.kind)) input.setAttribute("list", `dl-${f.kind}`);
+  input.addEventListener("change", () => (values[f.key] = input.value));
+  return row(label, input);
+}
+
+const LISTS = new Set(["objectId", "triggerId", "varId", "objectiveId"]);
+const PLACEHOLDER: Partial<Record<FieldSpec["kind"], string>> = {
+  expr: "5 or {vars.name}",
+  position: "x, y",
+  json: "JSON",
+  object: "JSON",
+  number: "0",
+};
+
+/** The conditions: all must hold for the actions to run. */
+function conditionRows(d: Draft, h: AdvancedHandlers): HTMLElement {
+  const ops = OPERATORS.filter((o) => o.confidence !== "unknown").map((o) => o.op);
+  const add = el("button", { type: "button", class: "icon", title: "Another test; all must hold" }, "+ condition") as HTMLButtonElement;
+  add.addEventListener("click", () => {
+    d.conditions.push({ target: "", operator: "==", value: "" });
+    h.redraw();
+  });
+  return el(
+    "div",
+    {},
+    el("p", { class: "trigger-label" }, "Only if (all hold):"),
+    ...d.conditions.map((c, i) => {
+      const target = el("input", { class: "wide", value: c.target, placeholder: "{vars.kills}", title: "Usually an {expression}: {vars.name}, {teams.1.length}, {event.id}" }) as HTMLInputElement;
+      target.addEventListener("change", () => (c.target = target.value));
+      const value = el("input", { value: c.value, placeholder: "0", title: "A number, true or false, or text" }) as HTMLInputElement;
+      value.addEventListener("change", () => (c.value = value.value));
+      const remove = el("button", { type: "button", class: "icon", title: "Remove this condition" }, "✕") as HTMLButtonElement;
+      remove.addEventListener("click", () => {
+        d.conditions.splice(i, 1);
+        h.redraw();
+      });
+      return el("div", { class: "condition" }, target, select([{ label: "Operator", ids: ops }], c.operator, {}, (v) => (c.operator = v)), value, remove);
+    }),
+    add,
+  );
 }
 
 /** A mark for anything not proven in game (nothing for proven enums). */

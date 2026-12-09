@@ -5,6 +5,7 @@ import type { MapObject, Vec2 } from "../core/types";
 import { type GenerateResult } from "../generate";
 import { type Trigger, type TriggerAction } from "../ops/triggers";
 import { type Confidence, type EnumSpec, findAction, findEvent } from "./catalog";
+import { conditionInput } from "./fields";
 
 export type TriggerOrigin = "generated" | "recipe" | "custom";
 
@@ -29,6 +30,19 @@ export interface TriggerView {
   confidence: Confidence;
   /** Where to look on the map: its zone or watched object. */
   position?: Vec2;
+  /** For the free-form editor: the event's catalogue key (none when unknown) and its fields. */
+  eventKey?: string;
+  eventValues: Record<string, unknown>;
+  /** The conditions as their editor boxes show them. */
+  conditionInputs: { target: string; operator: string; value: string }[];
+}
+
+/** Ids a trigger field can point at, for the editor's pickers. */
+export interface TriggerRefs {
+  objects: { id: string; label: string }[];
+  triggers: string[];
+  vars: string[];
+  objectives: string[];
 }
 
 /** Recipe triggers carry this prefix (src/triggers/recipes.ts); the generator's start with "trigger_". */
@@ -88,8 +102,35 @@ export function triggerViews(result: GenerateResult): TriggerView[] {
       disabled: t.bDisabled === true,
       confidence: ranks.includes("unknown") ? "unknown" : ranks.includes("inferred") ? "inferred" : "verified",
       ...(position ? { position: { x: position.x, y: position.y } } : {}),
+      ...(ev ? { eventKey: ev.key } : {}),
+      eventValues: Object.fromEntries(Object.entries(t.event).filter(([k]) => k !== "eventId" && k !== "type")),
+      conditionInputs: (t.conditions ?? []).map((c) => ({ target: c.target, operator: c.operator, value: conditionInput(c.value) })),
     };
   });
+}
+
+export function triggerRefs(result: GenerateResult): TriggerRefs {
+  const map = result.envelope.data.map;
+  const triggers = (map.triggers ?? []) as Trigger[];
+  const vars = new Set<string>();
+  const objectives = new Set<string>();
+  const spawned: { id: string; label: string }[] = [];
+  for (const t of triggers) {
+    for (const a of t.actions ?? []) {
+      const key = findAction(a.gameEvent)?.key;
+      const id = a.gameEvent.id;
+      if (typeof id !== "string") continue;
+      if (key === "setVar") vars.add(id);
+      if (key === "addObjective") objectives.add(id);
+      if (key === "createObject") spawned.push({ id, label: `${id} (spawned by ${t.id})` });
+    }
+  }
+  return {
+    objects: [...map.objects.map((o) => ({ id: o.id, label: objectName(o) })), ...spawned],
+    triggers: triggers.map((t) => t.id),
+    vars: [...vars].sort(),
+    objectives: [...objectives].sort(),
+  };
 }
 
 function actionView(a: TriggerAction, index: number): ActionView {

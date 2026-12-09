@@ -31,7 +31,7 @@ import { describeLoadout } from "./ops/loadout";
 import { type Trigger, isSpawnAction } from "./ops/triggers";
 import { STAGGER_MS } from "./ops/waves";
 import { stepViews } from "./triggers/steps";
-import { type TriggerView, triggerOrigin, triggerViews } from "./triggers/view";
+import { type TriggerRefs, type TriggerView, triggerOrigin, triggerRefs, triggerViews } from "./triggers/view";
 
 // --- Choices -------------------------------------------------------------------
 
@@ -217,6 +217,8 @@ export interface AdvancedView {
   groups: GroupView[];
   /** Every trigger in plain words (the Triggers section). */
   triggers: TriggerView[];
+  /** What trigger fields can point at (objects, triggers, variables, objectives). */
+  refs: TriggerRefs;
   /** The game mode ("mission" once converted to a scripted mission). */
   mode: GameModeId;
   /** A scripted mission's objective steps, in order. */
@@ -258,7 +260,7 @@ export function advancedView(result: GenerateResult): AdvancedView {
     const at = targetId ? byId.get(targetId)?.position : undefined;
     return { id, stage, text, ...(at ? { position: { x: at.x, y: at.y } } : {}) };
   });
-  return { player: structuredClone(player.loadout), groups, triggers: triggerViews(result), mode: result.envelope.data.gameModeID, steps };
+  return { player: structuredClone(player.loadout), groups, triggers: triggerViews(result), refs: triggerRefs(result), mode: result.envelope.data.gameModeID, steps };
 }
 
 type WaveKind = "ambush" | "hostage" | "bomb" | "vip" | "other";

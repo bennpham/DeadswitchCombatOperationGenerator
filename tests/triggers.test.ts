@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { advancedView } from "../src/edit";
 import { type GenerateParams, type GenerateResult, generateOperation } from "../src/generate";
 import type { Trigger } from "../src/ops/triggers";
-import { moveStep, removeTrigger } from "../src/triggers/edit";
+import { addTrigger, customTriggerId, editTrigger, moveStep, removeTrigger } from "../src/triggers/edit";
 import { previewMarkers, summaryLines } from "../src/describe";
 import { convertToMission } from "../src/triggers/mission";
 import { type ParamValue, RECIPES, addRecipe } from "../src/triggers/recipes";
@@ -295,5 +295,54 @@ describe("scripted missions", () => {
     expect(() => moveStep(r, "recipe_obj_kill_1", -1)).toThrow("already the first");
     const objectives = previewMarkers(r).filter((x) => x.kind === "objective");
     expect(objectives.map((x) => x.label)).toEqual(["2", "3"]); // reach and use have waypoints; kill has none
+  });
+});
+
+describe("free-form trigger editor", () => {
+  it("adds an empty custom trigger at match start, then edits its event, flags and conditions", () => {
+    const r = gen({ seed: 2, mission: "hostage", faction: "militia" });
+    const id = customTriggerId(r);
+    expect(id).toBe("custom_1");
+    let next = addTrigger(r);
+    valid(next);
+    let t = triggersOf(next).find((x) => x.id === id)!;
+    expect(t).toMatchObject({ event: { eventId: 8 }, numExecutions: 1, actions: [], conditions: [] });
+    expect(customTriggerId(next)).toBe("custom_2");
+
+    const hostage = next.envelope.data.map.objects.find((o) => o.bHostage === true)!;
+    next = editTrigger(next, id, {
+      event: "objectKilled",
+      fields: { id: hostage.id, team: "" },
+      once: false,
+      disabled: true,
+      conditions: [{ target: "{teams.0.length}", operator: "==", value: "0" }],
+    });
+    valid(next);
+    t = triggersOf(next).find((x) => x.id === id)!;
+    expect(t.event).toEqual({ eventId: 24, type: 50, id: hostage.id });
+    expect(t.numExecutions).toBeUndefined();
+    expect(t.bDisabled).toBe(true);
+    expect(t.conditions).toEqual([{ target: "{teams.0.length}", operator: "==", value: 0 }]);
+    expect(triggerViews(next).find((v) => v.id === id)!.origin).toBe("custom");
+  });
+
+  it("keeps the fields the new event shares, and refuses what the game wouldn't take", () => {
+    expect(() => addTrigger(gen({ seed: 2, mission: "hostage" }), "varSet")).toThrow(/needs Variable/);
+    const r = addTrigger(gen({ seed: 2, mission: "hostage" }), "varSet", { id: "score" });
+    const set = editTrigger(r, "custom_1", { fields: { value: "{randomInt:1,6}" } });
+    expect(triggersOf(set).find((t) => t.id === "custom_1")!.event).toEqual({ eventId: 45, id: "score", value: "{randomInt:1,6}" });
+    expect(() => editTrigger(set, "custom_1", { fields: { value: "abc" } })).toThrow(/number or an \{expression\}/);
+    expect(() => editTrigger(set, "custom_1", { event: "objectDamaged" })).toThrow(/needs Object/);
+    expect(() => editTrigger(set, "custom_1", { event: "unknown3" })).toThrow(/isn't proven/);
+    expect(() => editTrigger(set, "custom_1", { conditions: [{ target: "{vars.score}", operator: ">", value: "3" }] })).toThrow(/isn't proven/);
+    expect(() => editTrigger(set, "custom_1", { conditions: [{ target: " ", operator: "==", value: "3" }] })).toThrow(/something to test/);
+    expect(() => editTrigger(set, "nope", {})).toThrow(/No trigger/);
+  });
+
+  it("an inferred event is allowed, and reported as a warning", () => {
+    const r = addTrigger(gen({ seed: 2, mission: "hostage" }), "tick");
+    valid(r);
+    expect(triggerWarnings(r.envelope).some((w) => w.includes("custom_1"))).toBe(true);
+    expect(triggerViews(r).find((v) => v.id === "custom_1")!.confidence).toBe("inferred");
   });
 });
