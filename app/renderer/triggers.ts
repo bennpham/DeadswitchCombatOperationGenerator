@@ -44,6 +44,9 @@ interface ActionDraft {
 const actionDrafts = new Map<string, ActionDraft>();
 /** Actions whose fields are open for editing. */
 const openActions = new Set<string>();
+/** What's in the paste box, and triggers whose JSON is open (with what was typed in it). */
+let pasteText = "";
+const openJson = new Map<string, { base: string; text: string }>();
 
 export function triggerSection(view: AdvancedView, picked: Vec2 | null, h: AdvancedHandlers): HTMLElement {
   const { triggers: views, mode } = view;
@@ -53,6 +56,7 @@ export function triggerSection(view: AdvancedView, picked: Vec2 | null, h: Advan
     ...(mode === "mission" ? [objectiveList(view.steps, h)] : []),
     addBox(mode, picked, h),
     newTriggerLine(views, h),
+    pasteBox(h),
     datalists(view.refs),
   ];
   if (views.length === 0) children.push(el("p", { class: "hint group-note" }, "None."));
@@ -156,6 +160,35 @@ function newTriggerLine(views: TriggerView[], h: AdvancedHandlers): HTMLElement 
   return el("p", { class: "hint group-note" }, add, " Or write one by hand: pick its event and conditions in its card.");
 }
 
+/** Paste triggers from another op or map: checked, and refused with the reasons if they'd break it. */
+function pasteBox(h: AdvancedHandlers): HTMLElement {
+  const area = el("textarea", { rows: "3", class: "json", placeholder: "Paste triggers as JSON: one, a list, or a whole map or op file", spellcheck: "false" }) as HTMLTextAreaElement;
+  area.value = pasteText;
+  area.addEventListener("input", () => (pasteText = area.value));
+  const add = el("button", { type: "button" }, "Add pasted triggers") as HTMLButtonElement;
+  add.addEventListener("click", () => {
+    const text = pasteText;
+    if (h.pasteTriggers(text, "Added the pasted triggers")) {
+      pasteText = "";
+      h.redraw();
+    }
+  });
+  const clear = el("button", { type: "button", class: "icon" }, "clear") as HTMLButtonElement;
+  clear.addEventListener("click", () => {
+    pasteText = "";
+    h.redraw();
+  });
+  const box = el("details", { class: "recipe-box" }) as HTMLDetailsElement;
+  box.open = pasteText !== "";
+  box.append(
+    el("summary", { class: "trigger-label" }, "Paste triggers"),
+    el("p", { class: "hint group-note" }, "Ids starting trigger_ or recipe_ become pasted_..., and clashing ids get a number; their links to each other follow. Objects they point at (zones, switches) must already be on this map. Unknown (❓) events and actions are refused with the reasons."),
+    area,
+    el("div", { class: "recipe-add" }, add, clear),
+  );
+  return box;
+}
+
 /** Suggestions for id fields: the op's objects, triggers, variables and objectives. */
 function datalists(refs: TriggerRefs): HTMLElement {
   const list = (id: string, items: readonly (string | { id: string; label: string })[]) =>
@@ -236,6 +269,7 @@ function triggerCard(t: TriggerView, picked: Vec2 | null, h: AdvancedHandlers): 
       el("ol", { class: "trigger-list actions" }, ...t.actions.map((a) => actionItem(t, a, picked, h))),
       addActionBox(t, picked, h),
       triggerEditor(t, h),
+      jsonBox(t, h),
     ),
   );
   return card;
@@ -402,6 +436,27 @@ function actionFields(d: ActionDraft, current: Record<string, unknown>, picked: 
     ...(spec ? spec.fields.map((f) => fieldRow(f, d.fields, current[f.key], picked, h)) : []),
     row("Wait (s)", wait),
   ];
+}
+
+/** The trigger as JSON: to copy, or to edit by hand and put back. */
+function jsonBox(t: TriggerView, h: AdvancedHandlers): HTMLElement {
+  const box = el("details", { class: "trigger-json" }) as HTMLDetailsElement;
+  let state = openJson.get(t.id);
+  if (state && state.base !== t.json) state = undefined;
+  box.open = !!state;
+  box.addEventListener("toggle", () => {
+    if (box.open) openJson.set(t.id, openJson.get(t.id) ?? { base: t.json, text: t.json });
+    else openJson.delete(t.id);
+  });
+  const area = el("textarea", { rows: "10", class: "json", spellcheck: "false" }) as HTMLTextAreaElement;
+  area.value = state?.text ?? t.json;
+  area.addEventListener("input", () => openJson.set(t.id, { base: t.json, text: area.value }));
+  const apply = el("button", { type: "button" }, "Apply JSON") as HTMLButtonElement;
+  apply.addEventListener("click", () => h.replaceTrigger(t.id, area.value, `Replaced ${t.id} with the edited JSON`));
+  const copy = el("button", { type: "button", class: "icon", title: "Copy this trigger's JSON" }, "copy") as HTMLButtonElement;
+  copy.addEventListener("click", () => void navigator.clipboard.writeText(t.json).then(() => (copy.textContent = "copied")));
+  box.append(el("summary", { class: "trigger-label" }, "JSON"), area, el("div", { class: "recipe-add" }, apply, copy, el("span", { class: "hint" }, " its id stays")));
+  return box;
 }
 
 /** One typed field; what's typed lands in `values` (keyed by field) until Apply. */

@@ -11,6 +11,7 @@ import { MAX_AMBUSHES } from "../../src/ops/ambushes";
 import { OPTION_CHOICES, OPTION_DEFAULTS, type OptionKey, type OptionValues, cliCommand, mapForSeed, parseOptions } from "../../src/options";
 import { renderSvg } from "../../src/preview/svg";
 import { nearestReachableSpot } from "../../src/map/pick";
+import { pasteTriggers, replaceTrigger } from "../../src/triggers/paste";
 import { addAction, addTrigger, editAction, editTrigger, moveAction, moveStep, removeAction, removeTrigger } from "../../src/triggers/edit";
 import { convertToMission } from "../../src/triggers/mission";
 import { addRecipe } from "../../src/triggers/recipes";
@@ -265,24 +266,28 @@ function display(result: GenerateResult, options: OptionValues, keepView: boolea
  * Apply one hand edit (a src/edit.ts call) to the op on screen. The result must still pass the
  * validator, or the edit is dropped and the problem shown.
  */
-function applyEdit(change: (r: GenerateResult) => GenerateResult, what: string): void {
-  if (!last) return;
+/** Make a hand edit, validated; true when it went in. */
+function applyEdit(change: (r: GenerateResult) => GenerateResult, what: string): boolean {
+  if (!last) return false;
   let next: GenerateResult;
   try {
     next = change(last.result);
   } catch (err) {
     drawAdvanced(); // put the controls back to what the op has
-    return setStatus(`Not changed: ${(err as Error).message}.`, "error");
+    setStatus(`Not changed: ${(err as Error).message}.`, "error");
+    return false;
   }
   const errors = validateOperation(next.envelope, next.analysis, next.placements, next.spawnPoints);
   if (errors.length > 0) {
     drawAdvanced();
-    return setStatus(`Not changed, that would break the op:\n  ${errors.join("\n  ")}`, "error");
+    setStatus(`Not changed, that would break the op:\n  ${errors.join("\n  ")}`, "error");
+    return false;
   }
   undoStack.push(last.result);
   display(next, last.options, true);
   const warnings = triggerWarnings(next.envelope);
   setStatus(warnings.length ? `${what}. Not yet proven in game (playtest it):\n  ${warnings.join("\n  ")}` : `${what}.`, "ok");
+  return true;
 }
 
 function undo(): void {
@@ -312,6 +317,8 @@ function drawAdvanced(): void {
     editAction: (id, index, patch, what) => applyEdit((r) => editAction(r, id, index, patch), what),
     moveAction: (id, index, by, what) => applyEdit((r) => moveAction(r, id, index, by), what),
     removeAction: (id, index, what) => applyEdit((r) => removeAction(r, id, index), what),
+    pasteTriggers: (text, what) => applyEdit((r) => pasteTriggers(r, text).result, what),
+    replaceTrigger: (id, text, what) => applyEdit((r) => replaceTrigger(r, id, text), what),
     convertToMission: () => applyEdit((r) => convertToMission(r), "Now a scripted mission: it ends only by its triggers (to start with, a win when every enemy is dead)"),
     locate: (p) => {
       if (last) centerOn(last.result.envelope.data.map.bounds, p);

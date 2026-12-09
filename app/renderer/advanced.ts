@@ -38,6 +38,9 @@ export interface AdvancedHandlers {
   editAction(triggerId: string, index: number, patch: ActionPatch, what: string): void;
   moveAction(triggerId: string, index: number, by: -1 | 1, what: string): void;
   removeAction(triggerId: string, index: number, what: string): void;
+  /** True when the paste went in. */
+  pasteTriggers(text: string, what: string): boolean;
+  replaceTrigger(id: string, text: string, what: string): void;
   /** Forget the point picked on the preview. */
   clearPick(): void;
   /** Draw the tab again (after a change that isn't an edit, like picking a recipe). */

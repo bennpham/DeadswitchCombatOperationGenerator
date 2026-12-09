@@ -7,6 +7,7 @@ import { addAction, addTrigger, customTriggerId, editAction, editTrigger, moveAc
 import { previewMarkers, summaryLines } from "../src/describe";
 import { convertToMission } from "../src/triggers/mission";
 import { type ParamValue, RECIPES, addRecipe } from "../src/triggers/recipes";
+import { pasteTriggers, replaceTrigger, triggerJson } from "../src/triggers/paste";
 import { triggerViews } from "../src/triggers/view";
 import { triggerWarnings, validateOperation } from "../src/validate";
 import { testMap } from "./fixtures";
@@ -411,5 +412,86 @@ describe("free-form action editor", () => {
     expect(out.spawnPoints.length).toBe(r0.spawnPoints.length);
     expect(() => addAction(r0, "custom_1", "createObject", { type: "crate", position: "999999, 999999" })).toThrow(/No floor/);
     expect(() => addAction(r0, "custom_1", "createObject", { type: "crate", position: "0, 0", object: "[1]" })).toThrow(/JSON object/);
+  });
+});
+
+describe("trigger JSON and paste-in", () => {
+  const errorsOf = (r: GenerateResult) => validateOperation(r.envelope, r.analysis, r.placements, r.spawnPoints);
+  // The shape of a hand-written slot machine: a linked spin trigger that rolls vars, and checks
+  // that chain through an unknown event and action 3 instead of action 41.
+  const slot = {
+    id: "slot",
+    name: "slot",
+    triggers: [
+      {
+        id: "trigger_spin",
+        bDisabled: false,
+        event: { eventId: null },
+        conditions: [],
+        actions: [
+          { delay: 0, gameEvent: { eventId: 45, id: "n1", value: "{randomInt:1,6}" } },
+          { delay: 0, gameEvent: { eventId: 3, slotCheck: true } },
+          { delay: 500, gameEvent: { eventId: 41, id: "trigger_check" } },
+        ],
+      },
+      {
+        id: "trigger_check",
+        bDisabled: false,
+        event: { eventId: 3, slotCheck: true },
+        conditions: [{ target: "{vars.n1}", operator: "==", value: 6 }],
+        actions: [{ delay: 0, gameEvent: { eventId: 25, type: 4, message: "win" } }],
+      },
+    ],
+  };
+
+  it("takes a map's triggers, renaming reserved ids and following their links", () => {
+    const r = gen({ seed: 2, mission: "hostage" });
+    const { result, ids } = pasteTriggers(r, JSON.stringify(slot));
+    expect(ids).toEqual(["pasted_trigger_spin", "pasted_trigger_check"]);
+    const spin = triggersOf(result).find((t) => t.id === "pasted_trigger_spin")!;
+    expect(spin.actions[2]!.gameEvent).toEqual({ eventId: 41, id: "pasted_trigger_check" });
+    // The validator refuses the unknown enums, with reasons.
+    const errors = errorsOf(result).join("\n");
+    expect(errors).toMatch(/pasted_trigger_spin: action 2 uses 3, which is not a known enum/);
+    expect(errors).toMatch(/pasted_trigger_check: event uses 3 "Unknown event 3", which is unverified/);
+    expect(errors).toMatch(/pasted_trigger_check: action 1 uses 25\/4 "Chat message \(\?\)", which is unverified/);
+  });
+
+  it("the fixed version (run the check with action 41, on-screen message) goes in clean", () => {
+    const fixed = structuredClone(slot);
+    fixed.triggers[0]!.actions.splice(1, 1);
+    fixed.triggers[1]!.event = { eventId: null } as typeof fixed.triggers[1]["event"];
+    fixed.triggers[1]!.actions[0]!.gameEvent = { eventId: 25, type: 3, message: "win" };
+    const { result } = pasteTriggers(gen({ seed: 2, mission: "hostage" }), JSON.stringify({ data: { map: fixed } }));
+    valid(result);
+    expect(triggerViews(result).find((v) => v.id === "pasted_trigger_check")!.when).toBe("When trigger pasted_trigger_spin runs it");
+  });
+
+  it("takes one trigger or a list; clashing ids get a number", () => {
+    let r = addTrigger(gen({ seed: 2, mission: "hostage" }));
+    const one = triggerJson(r, "custom_1");
+    expect(JSON.parse(one)).toMatchObject({ id: "custom_1", event: { eventId: 8 } });
+    r = pasteTriggers(r, one).result;
+    r = pasteTriggers(r, `[${one}]`).result;
+    expect(triggersOf(r).map((t) => t.id).filter((id) => id.startsWith("custom_1"))).toEqual(["custom_1", "custom_1_2", "custom_1_3"]);
+    valid(r);
+  });
+
+  it("refuses what isn't triggers, with what's wrong", () => {
+    const r = gen({ seed: 2, mission: "hostage" });
+    expect(() => pasteTriggers(r, "{nope")).toThrow(/isn't valid JSON/);
+    expect(() => pasteTriggers(r, '{"a":1}')).toThrow(/No triggers found/);
+    expect(() => pasteTriggers(r, "[]")).toThrow(/No triggers in/);
+    expect(() => pasteTriggers(r, '[{"id":"x"}]')).toThrow(/needs an event/);
+    expect(() => pasteTriggers(r, '[{"id":"x","event":{"eventId":8},"actions":[{"delay":0}]}]')).toThrow(/action 1 needs a gameEvent/);
+  });
+
+  it("replaces one trigger with edited JSON, keeping its id", () => {
+    const r = addTrigger(gen({ seed: 2, mission: "hostage" }));
+    const edited = { id: "renamed", event: { eventId: 8 }, actions: [{ delay: 0, gameEvent: { eventId: 25, type: 3, message: "Hi" } }] };
+    const next = replaceTrigger(r, "custom_1", JSON.stringify(edited));
+    valid(next);
+    expect(triggersOf(next).find((t) => t.id === "custom_1")).toEqual({ id: "custom_1", bDisabled: false, event: { eventId: 8 }, actions: edited.actions, conditions: [] });
+    expect(() => replaceTrigger(r, "custom_1", "[1]")).toThrow(/isn't one trigger/);
   });
 });

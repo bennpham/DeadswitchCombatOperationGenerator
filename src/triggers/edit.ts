@@ -274,7 +274,7 @@ function writeField(a: TriggerAction, field: EnumSpec["fields"][number], value: 
  * A spawn lands on a checked spawn point (the validator's rule): the reachable floor nearest the
  * position typed, at the height the editor gives that kind of object.
  */
-function snapSpawn(r: GenerateResult, a: TriggerAction): void {
+export function snapSpawn(r: GenerateResult, a: TriggerAction): void {
   const g = a.gameEvent as Record<string, unknown> & { position?: Vec2 };
   const p = g.position;
   if (!p) return;

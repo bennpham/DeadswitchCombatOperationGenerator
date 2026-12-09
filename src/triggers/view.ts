@@ -39,6 +39,8 @@ export interface TriggerView {
   eventValues: Record<string, unknown>;
   /** The conditions as their editor boxes show them. */
   conditionInputs: { target: string; operator: string; value: string }[];
+  /** The trigger as the game's editor writes it. */
+  json: string;
 }
 
 /** Ids a trigger field can point at, for the editor's pickers. */
@@ -109,6 +111,7 @@ export function triggerViews(result: GenerateResult): TriggerView[] {
       ...(ev ? { eventKey: ev.key } : {}),
       eventValues: Object.fromEntries(Object.entries(t.event).filter(([k]) => k !== "eventId" && k !== "type")),
       conditionInputs: (t.conditions ?? []).map((c) => ({ target: c.target, operator: c.operator, value: conditionInput(c.value) })),
+      json: JSON.stringify(t, null, 2),
     };
   });
 }
