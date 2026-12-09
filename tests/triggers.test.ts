@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { advancedView } from "../src/edit";
-import { type GenerateParams, type GenerateResult, generateOperation } from "../src/generate";
+import { type GenerateParams, type GenerateResult, MISSIONS, generateOperation } from "../src/generate";
+import { OPTION_CHOICES } from "../src/options";
 import type { Trigger } from "../src/ops/triggers";
 import { addAction, addTrigger, customTriggerId, editAction, editTrigger, moveAction, moveStep, removeAction, removeTrigger } from "../src/triggers/edit";
 import { previewMarkers, summaryLines } from "../src/describe";
@@ -206,6 +207,16 @@ describe("recipes", () => {
 });
 
 describe("scripted missions", () => {
+  it("are never rolled: random picks only the built-in modes, and only converting makes a mission", () => {
+    expect(MISSIONS as readonly string[]).not.toContain("mission");
+    expect(OPTION_CHOICES.mission).not.toContain("mission");
+    for (let seed = 1; seed <= 40; seed++) {
+      const r = gen({ seed, mission: "random" });
+      expect(r.envelope.data.gameModeID).not.toBe("mission");
+      expect(r.summary.scriptedFrom).toBeUndefined();
+    }
+  });
+
   it("converting sets both mode fields and adds a win when every enemy is dead", () => {
     const r = gen({ seed: 12, mission: "sabotage", faction: "militia" });
     const m = convertToMission(r);
