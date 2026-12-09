@@ -27,11 +27,10 @@ export function removeTrigger(result: GenerateResult, id: string): GenerateResul
   // An objective step leaves the chain joined up around it.
   if (group?.startsWith(STEP_PREFIX)) unlinkStep(triggers(r), group);
   for (const x of ids) r = dropOne(r, x);
-  // And the objects it placed (a shoot-to-trigger barrel).
-  if (group) {
-    const owned = new Set(r.placements.filter((p) => p.owner === group).map((p) => p.id));
-    r.envelope.data.map.objects = r.envelope.data.map.objects.filter((o) => !owned.has(o.id));
-  }
+  // And the objects placed for it (a shoot-to-trigger barrel, a button placed and linked by hand).
+  const owners = new Set([...ids, ...(group ? [group] : [])]);
+  const owned = new Set(r.placements.filter((p) => p.owner !== undefined && owners.has(p.owner)).map((p) => p.id));
+  r.envelope.data.map.objects = r.envelope.data.map.objects.filter((o) => !owned.has(o.id));
   // Objects a removed trigger owned (a recipe's switch box) leave the placements too.
   const left = new Set(r.envelope.data.map.objects.map((o) => o.id));
   r.placements = r.placements.filter((p) => left.has(p.id));

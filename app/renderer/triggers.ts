@@ -4,6 +4,7 @@
 import type { GameModeId, Vec2 } from "../../src/core/types";
 import { ACTION_LIST, CONFIDENCE_MARK, type Confidence, EVENT_LIST, type EnumSpec, type FieldSpec, LINKS, type LinkKey, OPERATORS } from "../../src/triggers/catalog";
 import type { ActionPatch, ConditionInput, TriggerPatch } from "../../src/triggers/edit";
+import { PLACE_KINDS, type PlaceKind } from "../../src/triggers/links";
 import { type RawField, fieldInput } from "../../src/triggers/fields";
 import { type ParamValue, RECIPES, type Recipe, type RecipeParam } from "../../src/triggers/recipes";
 import type { AdvancedView } from "../../src/edit";
@@ -47,7 +48,7 @@ const openActions = new Set<string>();
 /** What's in the paste box, and triggers whose JSON is open (with what was typed in it). */
 let pasteText = "";
 /** The object and link kind typed in each trigger's link box. */
-const linkDrafts = new Map<string, { objectId: string; key: LinkKey }>();
+const linkDrafts = new Map<string, { objectId: string; key: LinkKey; place: PlaceKind; label: string }>();
 const openJson = new Map<string, { base: string; text: string }>();
 
 export function triggerSection(view: AdvancedView, picked: Vec2 | null, h: AdvancedHandlers): HTMLElement {
@@ -443,7 +444,7 @@ function actionFields(d: ActionDraft, current: Record<string, unknown>, picked: 
 
 /** The objects that run this trigger, and a way to link another (typed, or the one at the picked point). */
 function linkBox(t: TriggerView, picked: Vec2 | null, h: AdvancedHandlers): HTMLElement {
-  const d = linkDrafts.get(t.id) ?? { objectId: "", key: "interactTriggerId" as LinkKey };
+  const d = linkDrafts.get(t.id) ?? { objectId: "", key: "interactTriggerId" as LinkKey, place: "button" as PlaceKind, label: "Press" };
   linkDrafts.set(t.id, d);
   const items = t.links.map((l) => {
     const name = el("span", { class: "objective-text", title: "Show it on the preview" }, `${l.label}: ${l.name} `, ...badge(l.confidence));
@@ -470,6 +471,18 @@ function linkBox(t: TriggerView, picked: Vec2 | null, h: AdvancedHandlers): HTML
     h.linkObject(d.objectId, d.key, t.id, `Linked ${d.objectId} to ${t.id}`);
   });
   const manual = t.eventKey === "manual";
+
+  // Or a new object, made for it.
+  const what = select([{ label: "Place", ids: PLACE_KINDS.map((k) => ({ id: k.id, label: k.label })) }], d.place, {}, (v) => {
+    d.place = v as PlaceKind;
+    h.redraw();
+  });
+  const label = el("input", { class: "wide", value: d.label, maxlength: "40", title: "What the button says" }) as HTMLInputElement;
+  label.addEventListener("change", () => (d.label = label.value));
+  const place = el("button", { type: "button" }, "Place") as HTMLButtonElement;
+  place.addEventListener("click", () =>
+    h.placeLinked(t.id, d.place, picked ?? undefined, d.label, `Placed ${d.place === "zone" ? "a zone" : `a ${d.place}`} for ${t.id}`),
+  );
   return el(
     "div",
     { class: "recipe-box" },
@@ -479,6 +492,10 @@ function linkBox(t: TriggerView, picked: Vec2 | null, h: AdvancedHandlers): HTML
     row("Object", el("span", { class: "field-with" }, object, near)),
     row("Runs it when", kind),
     el("div", { class: "recipe-add" }, link),
+    el("p", { class: "trigger-label" }, "Or place a new one:"),
+    row("New", what),
+    ...(d.place === "button" ? [row("Button says", label)] : []),
+    el("div", { class: "recipe-add" }, place, el("span", { class: "hint" }, picked ? ` at the picked point (${picked.x}, ${picked.y})` : " on the route (or click the preview to pick a point)")),
   );
 }
 

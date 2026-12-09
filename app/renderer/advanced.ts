@@ -22,6 +22,7 @@ import type { ParamValue } from "../../src/triggers/recipes";
 import type { ActionPatch, TriggerPatch } from "../../src/triggers/edit";
 import type { RawField } from "../../src/triggers/fields";
 import type { LinkKey } from "../../src/triggers/catalog";
+import type { PlaceKind } from "../../src/triggers/links";
 import { triggerSection } from "./triggers";
 
 export interface AdvancedHandlers {
@@ -44,6 +45,7 @@ export interface AdvancedHandlers {
   replaceTrigger(id: string, text: string, what: string): void;
   linkObject(objectId: string, key: LinkKey, triggerId: string, what: string): void;
   unlinkObject(objectId: string, key: LinkKey, what: string): void;
+  placeLinked(triggerId: string, kind: PlaceKind, at: Vec2 | undefined, label: string, what: string): void;
   /** The object nearest a map point, if one is close. */
   nearestObject(p: Vec2): { id: string } | undefined;
   /** Show a note in the status line (not an edit). */

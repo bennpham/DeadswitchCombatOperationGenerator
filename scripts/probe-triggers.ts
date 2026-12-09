@@ -10,6 +10,7 @@ import { GAME_VERSION } from "../src/catalog/items.generated";
 import { type GenerateParams, type GenerateResult, generateOperation } from "../src/generate";
 import { addAction, addTrigger, editTrigger } from "../src/triggers/edit";
 import { convertToMission } from "../src/triggers/mission";
+import { placeLinked } from "../src/triggers/links";
 import { pasteTriggers } from "../src/triggers/paste";
 import { addRecipe } from "../src/triggers/recipes";
 import { triggerViews } from "../src/triggers/view";
@@ -204,6 +205,34 @@ const probes: { file: string; title: string; check: string[]; params: Partial<Ge
       "At about 3 s: 'Variable event: phase is 1' in green, with a short camera shake.",
       "At 6 s: nothing (a red 'WRONG' message means conditions don't stop a run trigger).",
       "At about 8.5 s: 'Rolled a N' with N from 1 to 6. Replay: N changes.",
+    ],
+  },
+  {
+    // Objects placed and linked by hand (src/triggers/links.ts): blow it up, press it, walk in.
+    file: "probe_trigger_links",
+    title: "Probe Linked Objects",
+    params: { mission: "hostage", faction: "militia", difficulty: 1, ambushes: 0, reinforcements: "off" },
+    edit: (r) => {
+      // custom_1: a barrel; blowing it up shakes the screen and shows a message.
+      r = addTrigger(r, "manual");
+      r = addAction(r, "custom_1", "message", { message: "[color=orange]Boom: the barrel's trigger ran.[/color]" });
+      r = addAction(r, "custom_1", "cameraShake", { duration: "800", intensity: "6" });
+      r = placeLinked(r, "custom_1", "barrel", ahead(r, 700));
+      // custom_2: a button; pressing it shows a message, then drops an ammo crate next to it 2 s later.
+      r = addTrigger(r, "manual");
+      const at = ahead(r, 400);
+      r = placeLinked(r, "custom_2", "button", at, "Call supplies");
+      r = addAction(r, "custom_2", "message", { message: "Supplies inbound..." });
+      r = addAction(r, "custom_2", "createObject", { type: "crate", position: `${at.x + 60}, ${at.y}`, object: '{"crateType":"ammo"}' }, 2000);
+      // custom_3: a walk-in zone further on.
+      r = addTrigger(r, "manual");
+      r = addAction(r, "custom_3", "message", { message: "You walked into the linked zone." });
+      return placeLinked(r, "custom_3", "zone", ahead(r, 1100));
+    },
+    check: [
+      "A few steps ahead, a box says 'Call supplies': use it. 'Supplies inbound...' shows, and an ammo crate appears next to it 2 s later. Using it again does nothing (it runs once).",
+      "Shoot the explosive barrel further on: it blows up, 'Boom: the barrel's trigger ran.' shows in orange, and the screen shakes.",
+      "Walk on: 'You walked into the linked zone.' shows once.",
     ],
   },
   {

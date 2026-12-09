@@ -182,7 +182,9 @@ Goal: ambitious for mission makers, a low barrier for everyone else. Three level
 
 **Built:** `src/triggers/catalog.ts` (every enum, with confidence and typed fields), `check.ts` (enum and link checks for the validator, 🟡 as warnings), `view.ts` (plain words), `recipes.ts` and `steps.ts` (recipes and the objective chain), `mission.ts`, `edit.ts` (remove, move a step, free-form trigger and action edits), `fields.ts`, `paste.ts` (JSON view, edit, paste-in). The app's Triggers section is `app/renderer/triggers.ts`.
 
-**Next:** playtest `scripts/probe-triggers.ts` on a Windows install, then promote what passes (🟡 to ✅) in FORMAT.md and the catalogue. Free-form edits can't link a map object to a trigger yet (an object's `interactTriggerId` and the like): pasted triggers that expect a switch need one made by a recipe or in the game's editor.
+**Next:** playtest `scripts/probe-triggers.ts` on a Windows install, then promote what passes (🟡 to ✅) in FORMAT.md and the catalogue.
+
+**Object links (2026-12-09):** a trigger's card links map objects to it (`interactTriggerId`, `playerCollideTriggerId`, `killedTriggerId`, `tickTriggerId` 🟡), or places a new button, explosive barrel or walk-in zone already linked (`src/triggers/links.ts`). Probe: `probe_trigger_links`.
 
 ### M4: Stitched maps
 - Chunk catalog (art strip, edge heights, contents), assembled within the same map family.

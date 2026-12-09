@@ -7,7 +7,7 @@ import { addAction, addTrigger, customTriggerId, editAction, editTrigger, moveAc
 import { previewMarkers, summaryLines } from "../src/describe";
 import { convertToMission } from "../src/triggers/mission";
 import { type ParamValue, RECIPES, addRecipe } from "../src/triggers/recipes";
-import { linkObject, nearestObject, unlinkObject } from "../src/triggers/links";
+import { linkObject, nearestObject, placeLinked, unlinkObject } from "../src/triggers/links";
 import { pasteTriggers, replaceTrigger, triggerJson } from "../src/triggers/paste";
 import { triggerViews } from "../src/triggers/view";
 import { triggerWarnings, validateOperation } from "../src/validate";
@@ -577,5 +577,42 @@ describe("object links", () => {
     const crate = crateOf(r);
     expect(nearestObject(r, { x: crate.position.x + 5, y: crate.position.y - 5 })?.id).toBe(crate.id);
     expect(nearestObject(r, { x: 1e7, y: 1e7 })).toBeUndefined();
+  });
+});
+
+describe("place and link", () => {
+  const setup = (mission: GenerateParams["mission"] = "hostage") => addTrigger(gen({ seed: 2, mission, faction: "militia" }), "manual");
+
+  it("puts a button, a barrel or a zone on the floor, linked, in every built-in mode", () => {
+    for (const mission of ["hostage", "elimination", "sabotage", "assassination", "mission"] as const) {
+      let r = setup(mission);
+      r = placeLinked(r, "custom_1", "button", undefined, "Open sesame");
+      r = placeLinked(r, "custom_1", "barrel");
+      r = placeLinked(r, "custom_1", "zone");
+      valid(r);
+      const links = triggerViews(r).find((v) => v.id === "custom_1")!.links;
+      expect(links.map((l) => l.key)).toEqual(["interactTriggerId", "killedTriggerId", "playerCollideTriggerId"]);
+      const button = r.envelope.data.map.objects.find((o) => o.id === links[0]!.objectId)!;
+      expect(button).toMatchObject({ frame: "box_small", bGodMode: true, bInteractable: true, interactText: "Open sesame" });
+      expect(r.envelope.data.map.objects.find((o) => o.id === links[1]!.objectId)).toMatchObject({ frame: "barrel_explosive" });
+      // Removing the trigger takes all three away.
+      const gone = removeTrigger(r, "custom_1");
+      valid(gone);
+      expect(gone.envelope.data.map.objects.some((o) => links.some((l) => l.objectId === o.id))).toBe(false);
+      expect(gone.envelope.data.map.objects.length).toBe(setup(mission).envelope.data.map.objects.length);
+    }
+  });
+
+  it("goes near the picked point, deterministically, and refuses what wouldn't work", () => {
+    const r = setup();
+    const at = { x: r.envelope.data.player.position.x + 400, y: r.envelope.data.player.position.y };
+    const a = placeLinked(r, "custom_1", "barrel", at);
+    expect(a.envelope).toEqual(placeLinked(r, "custom_1", "barrel", at).envelope);
+    const barrel = a.envelope.data.map.objects.find((o) => o.killedTriggerId === "custom_1")!;
+    expect(Math.abs(barrel.position.x - at.x)).toBeLessThan(600);
+    expect(() => placeLinked(addTrigger(r), "custom_2", "button")).toThrow(/Only when linked/);
+    expect(() => placeLinked(r, "custom_1", "button", undefined, " ")).toThrow(/1 to 40/);
+    expect(() => placeLinked(r, "custom_1", "barrel", { x: 1e7, y: 1e7 })).toThrow(/isn't near a floor/);
+    expect(() => placeLinked(r, "nope", "barrel")).toThrow(/No trigger/);
   });
 });

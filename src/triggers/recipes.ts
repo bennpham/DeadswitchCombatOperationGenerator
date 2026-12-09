@@ -632,25 +632,10 @@ export function addRecipe(result: GenerateResult, recipeId: string, values: Reco
     throw new Error(`${recipe.label} spawns enemies, which ${mode} doesn't count (killing them would end it sooner)`);
   }
   const r = cloneResult(result);
-  const map = r.envelope.data.map;
-  map.triggers ??= [];
-  const triggers = map.triggers as Trigger[];
-  const rng = editContext(r).rng.fork(`recipe-${recipeId}`);
+  const ctx = buildContextFor(r, `recipe-${recipeId}`);
+  const { rng } = ctx;
+  const triggers = ctx.triggers;
   const spawn = r.envelope.data.player.position;
-  const ctx: BuildContext = {
-    rng,
-    ids: new IdGen(rng.fork("ids"), map.objects.map((o) => o.id)),
-    analysis: r.analysis,
-    placer: new Placer(r.analysis, rng.fork("placer")),
-    spawn,
-    mapWidth: map.bounds.width,
-    difficulty: r.summary.difficulty,
-    playableLength: r.analysis.floors.filter((f) => r.analysis.reachable.has(f.index)).reduce((n, f) => n + (f.x2 - f.x1), 0),
-    objects: map.objects,
-    placements: r.placements,
-    triggers,
-    spawnPoints: r.spawnPoints,
-  };
   const taken = new Set(triggers.map((t) => t.id));
   let n = 1;
   while (taken.has(`${RECIPE_PREFIX}${recipe.id}_${n}`) || triggers.some((t) => recipeGroup(t.id) === `${RECIPE_PREFIX}${recipe.id}_${n}`)) n++;
@@ -668,6 +653,31 @@ export function addRecipe(result: GenerateResult, recipeId: string, values: Reco
   }
   recipe.build({ ...base, spot });
   return finish(r);
+}
+
+/**
+ * A BuildContext that adds straight into `r` (a copy the caller owns): its objects, placements,
+ * triggers and spawn points. The rng stream is named, so the same edit on the same op rolls the same.
+ */
+export function buildContextFor(r: GenerateResult, stream: string): BuildContext {
+  const map = r.envelope.data.map;
+  map.triggers ??= [];
+  const rng = editContext(r).rng.fork(stream);
+  const spawn = r.envelope.data.player.position;
+  return {
+    rng,
+    ids: new IdGen(rng.fork("ids"), map.objects.map((o) => o.id)),
+    analysis: r.analysis,
+    placer: new Placer(r.analysis, rng.fork("placer")),
+    spawn,
+    mapWidth: map.bounds.width,
+    difficulty: r.summary.difficulty,
+    playableLength: r.analysis.floors.filter((f) => r.analysis.reachable.has(f.index)).reduce((n, f) => n + (f.x2 - f.x1), 0),
+    objects: map.objects,
+    placements: r.placements,
+    triggers: map.triggers as Trigger[],
+    spawnPoints: r.spawnPoints,
+  };
 }
 
 /** A floor on the route: away from the start, further in more likely (like ambush zones). */

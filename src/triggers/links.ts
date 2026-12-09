@@ -1,10 +1,16 @@
 // Links from map objects to triggers (FORMAT.md §3.5): a player uses the object, touches it, it is
 // destroyed, or it ticks, and the linked trigger runs. Pure edits, like src/triggers/edit.ts.
 
+import { FLOOR_OFFSET } from "../catalog/offsets";
 import type { MapObject, Vec2 } from "../core/types";
+import { nearestReachableSpot } from "../map/pick";
+import type { Spot } from "../map/placement";
+import { addAt } from "../ops/context";
+import { addFloorZone } from "../ops/waves";
 import { cloneResult, finish, triggers } from "../edit";
 import type { GenerateResult } from "../generate";
 import { LINKS, type LinkKey, type LinkSpec, findEvent } from "./catalog";
+import { PICK_RANGE, buildContextFor, routeSpot } from "./recipes";
 import { objectName } from "./view";
 
 /** What a usable object shows when it's made usable by a link (the stock interact objectives' fields). */
@@ -21,6 +27,12 @@ export const OBJECT_PICK_RANGE = 250;
  */
 export function linkObject(result: GenerateResult, objectId: string, key: LinkKey, triggerId: string): GenerateResult {
   const r = cloneResult(result);
+  link(r, objectId, key, triggerId);
+  return finish(r);
+}
+
+/** linkObject, in place. */
+function link(r: GenerateResult, objectId: string, key: LinkKey, triggerId: string): void {
   const o = objectIn(r, objectId);
   const link = linkSpec(key);
   const t = triggers(r).find((x) => x.id === triggerId);
@@ -38,6 +50,51 @@ export function linkObject(result: GenerateResult, objectId: string, key: LinkKe
     for (const [k, v] of Object.entries(INTERACT_DEFAULTS)) if (o[k] === undefined) o[k] = v;
   }
   o[key] = triggerId;
+}
+
+export type PlaceKind = "button" | "barrel" | "zone";
+
+export const PLACE_KINDS: readonly { id: PlaceKind; label: string; link: LinkKey }[] = [
+  { id: "button", label: "A button to press (runs it when used)", link: "interactTriggerId" },
+  { id: "barrel", label: "An explosive barrel (runs it when blown up)", link: "killedTriggerId" },
+  { id: "zone", label: "A walk-in zone (runs it when a player walks in)", link: "playerCollideTriggerId" },
+];
+
+/**
+ * Put a new object on the map, linked to the trigger: a button, an explosive barrel or a walk-in
+ * zone. It goes on the floor a player can reach nearest `at` (or somewhere on the route), and goes
+ * with the trigger when the trigger is removed. `label` is what a button shows.
+ */
+export function placeLinked(result: GenerateResult, triggerId: string, kind: PlaceKind, at?: Vec2, label = "Press"): GenerateResult {
+  const place = PLACE_KINDS.find((k) => k.id === kind);
+  if (!place) throw new Error(`Can't place a "${kind}"`);
+  const t = triggers(result).find((x) => x.id === triggerId);
+  if (!t) throw new Error(`No trigger "${triggerId}"`);
+  if (findEvent(t.event)?.key !== "manual") throw new Error(`${triggerId} runs on its own event; set its When to "Only when linked" first`);
+  const text = label.trim();
+  if (kind === "button" && (!text || text.length > 40)) throw new Error("A button's label is 1 to 40 characters");
+  const r = cloneResult(result);
+  const ctx = buildContextFor(r, `place-${kind}-${triggerId}`);
+  let spot: Spot | null;
+  if (at) {
+    spot = nearestReachableSpot(r.analysis, at, PICK_RANGE);
+    if (!spot) throw new Error("The picked point isn't near a floor a player can reach");
+  } else {
+    spot = routeSpot(ctx);
+    if (!spot) throw new Error("No room on the route; pick a point on the preview");
+  }
+  let id: string;
+  if (kind === "zone") id = addFloorZone(ctx, triggerId, spot.x, spot.surfaceY).id;
+  else {
+    const fields =
+      kind === "button"
+        ? { type: "obstacle", frame: "box_small", bGodMode: true, bRespawn: false, bInteractable: true, interactText: text, interactTime: 1, indicator: { text } }
+        : { type: "obstacle", frame: "barrel_explosive", bRespawn: false };
+    id = addAt(ctx, spot, "crate", FLOOR_OFFSET, fields, "crate", kind === "button" ? text : "barrel").id;
+    const p = r.placements.find((x) => x.id === id)!;
+    p.owner = triggerId;
+    link(r, id, place.link, triggerId);
+  }
   return finish(r);
 }
 
