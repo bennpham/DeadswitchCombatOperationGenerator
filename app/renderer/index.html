@@ -79,6 +79,7 @@
   .row { display: grid; grid-template-columns: 120px 1fr; align-items: center; gap: 8px; margin-bottom: 6px; }
   .row label { color: var(--dim); }
   .row[hidden] { display: none; }
+  .mission-hint { margin: 0; grid-column: 1 / -1; }
   .row.invalid input, .row.invalid select { border-color: var(--bad); }
   input, select, button { font: inherit; color: var(--text); background: #0d1014; border: 1px solid var(--line); border-radius: 4px; padding: 5px 7px; width: 100%; }
   .generate-bar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; margin-bottom: 12px; }
@@ -131,6 +132,7 @@
       <div class="row"><label for="mission">Mission</label><select id="mission" name="mission"></select></div>
       <div class="row"><label for="map">Map</label><select id="map" name="map"></select></div>
       <div class="row"><label for="difficulty">Difficulty</label><select id="difficulty" name="difficulty"></select></div>
+      <div class="row" data-for="mission"><p class="hint mission-hint">The editor's scripted mode: it starts won when every enemy is dead. Add objectives, ways to lose and events in Advanced, Triggers.</p></div>
       <div class="row" data-for="hostage"><label for="hostages">Hostages</label><input id="hostages" name="hostages" inputmode="numeric" placeholder="auto (by difficulty)"></div>
       <div class="row" data-for="sabotage"><label for="bombs">Bombs</label><input id="bombs" name="bombs" inputmode="numeric" placeholder="auto (by difficulty)"></div>
       <div class="row" data-for="sabotage"><label for="defend-time">Defend time (s)</label><input id="defend-time" name="defend-time" placeholder="auto"></div>

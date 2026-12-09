@@ -38,6 +38,7 @@ const LABELS: Record<string, Record<string, string>> = {
     hostage: "Hostage rescue",
     assassination: "Assassination (VIP)",
     sabotage: "Sabotage (plant bombs)",
+    mission: "Mission",
   },
   difficulty: { "1": "1 – Easy", "2": "2", "3": "3 – Normal", "4": "4", "5": "5 – Brutal" },
   faction: { random: "Random", ...Object.fromEntries(ENEMY_FACTIONS.map((f) => [f.id, f.label])) },
@@ -407,11 +408,12 @@ function writeForm(v: Partial<OptionValues>): void {
   syncRelevance();
 }
 
-/** Hide the options the chosen mission ignores (all show with Random). */
+/** Hide the options the chosen mission ignores (all show with Random, which never picks Mission). */
 function syncRelevance(): void {
   const mission = field("mission").value;
   for (const row of form.querySelectorAll<HTMLElement>(".row[data-for]")) {
-    row.hidden = mission !== "random" && !row.dataset.for!.split(" ").includes(mission);
+    const fits = row.dataset.for!.split(" ").includes(mission);
+    row.hidden = !fits && (mission !== "random" || row.dataset.for === "mission");
   }
 }
 

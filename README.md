@@ -34,7 +34,7 @@ The **Advanced** tab (next to Basic) lists what the op rolled: your loadout, the
 
 The Advanced tab's **Triggers** section scripts the op, at three levels:
 - **Recipes**: pick one, fill in a field or two, **Add**. It goes where you click on the preview (snapped to a floor a player can reach), or wherever it fits on the route. Message zone, ambush zone, timed waves, a switch that opens a door or kills the lights, a kill counter, shoot-to-trigger, a random event.
-- **Scripted missions**: **Make it a scripted mission** switches the op to the editor's Mission mode, where only triggers win or lose. Chain objectives (kill N, reach a zone, use or destroy an object, hold out), reorder them, and add ways to lose (an ally dies, a time limit). The generator itself never rolls Mission mode.
+- **Scripted missions**: **Make it a scripted mission** switches the op to the editor's Mission mode, where only triggers win or lose. Chain objectives (kill N, reach a zone, use or destroy an object, hold out), reorder them, and add ways to lose (an ally dies, a time limit). Or pick **Mission** in the Basic tab to start from one: the options it doesn't use hide. Random never picks it.
 - **Free-form**: every trigger's event, conditions and actions, picked from the known trigger enums with typed fields; **New trigger** starts one from scratch. Each trigger's JSON can be copied or edited, and **Paste triggers** takes triggers from another op or map.
 
 Every change is checked before it goes in: links must resolve and every variable read must be set. Enums nobody has proven in game are marked 🟡 *unverified* and listed as warnings. Unknown (❓) ones are refused, with the reason.

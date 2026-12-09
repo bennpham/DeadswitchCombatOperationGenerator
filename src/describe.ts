@@ -39,12 +39,12 @@ export function summaryLines(s: GenerateSummary): string[] {
   const n = s.mix ? { ...s.factionNames, units: "units" } : s.factionNames;
   const mode = s.reinforcementMode;
   const lines = [
-    `${s.name}  (${s.mission}, ${s.mapId}, difficulty ${s.difficulty}, seed ${s.seed}, start ${s.side}, ${s.timeLimit} min)`,
+    `${s.name}  (${s.scriptedFrom ? "scripted mission" : s.mission}, ${s.mapId}, difficulty ${s.difficulty}, seed ${s.seed}, start ${s.side}, ${s.timeLimit} min)`,
   ];
   // A scripted mission's own goal replaces the built-in mode's (its hostages and bombs stay, as props).
   const builtIn = !s.scriptedFrom;
   if (s.scriptedFrom) {
-    lines.push(`  Mission:  scripted (mission mode, was ${s.scriptedFrom}): only triggers win or lose it`);
+    lines.push("  Mission:  scripted (the editor's Mission mode): only triggers win or lose it");
     lines.push(s.objectives ? `  Goals:    ${s.objectives.map((o, i) => `${i + 1}. ${o}`).join(" → ")} (the last one wins)` : "  Goals:    no objectives yet (a new scripted mission is won when every enemy is dead)");
   }
   if (s.hostages && builtIn) {

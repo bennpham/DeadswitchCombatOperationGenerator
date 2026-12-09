@@ -177,7 +177,7 @@ Goal: ambitious for mission makers, a low barrier for everyone else. Three level
 
 **Decisions (2026-12-09):**
 - ✅ enums are offered freely; 🟡 ones carry an "unverified" mark and a warning; ❓ ones are never emitted (the validator rejects them).
-- `mission` mode is allowed again, but only by hand in the app. The generator's own rolls stay on the four built-in modes.
+- `mission` mode is allowed again, but only when the user asks for it: they pick **Mission** (the op is generated as an elimination, then converted), or they convert an op in the Triggers section. Random stays on the four built-in modes.
 - One feature per commit, in one PR. Each recipe gets a probe op in `scripts/probe-triggers.ts` for a playtest.
 
 **Built:** `src/triggers/catalog.ts` (every enum, with confidence and typed fields), `check.ts` (enum and link checks for the validator, 🟡 as warnings), `view.ts` (plain words), `recipes.ts` and `steps.ts` (recipes and the objective chain), `mission.ts`, `edit.ts` (remove, move a step, free-form trigger and action edits), `fields.ts`, `paste.ts` (JSON view, edit, paste-in). The app's Triggers section is `app/renderer/triggers.ts`.

@@ -3,7 +3,7 @@
 // exactly the same values. Keys are the CLI flag names.
 
 import { ENEMY_FACTIONS } from "./catalog/factions";
-import { MAX_TIME_LIMIT, MIN_TIME_LIMIT, MISSIONS, type GenerateParams, type Mission, isValidHealthMult } from "./generate";
+import { MAX_TIME_LIMIT, MIN_TIME_LIMIT, MISSIONS, type GenerateParams, type MissionChoice, SCRIPTED, isValidHealthMult } from "./generate";
 import { MAX_AMBUSHES } from "./ops/ambushes";
 import type { Difficulty } from "./ops/context";
 import { TIME_CHOICES, type TimeOfDay, WEATHER_CHOICES, type Weather } from "./ops/environment";
@@ -57,7 +57,7 @@ export const OPTION_DEFAULTS: Readonly<OptionValues> = {
 
 /** Choices for the options that take a fixed set (first entry = the default where it matters). */
 export const OPTION_CHOICES = {
-  mission: ["random", ...MISSIONS],
+  mission: ["random", ...MISSIONS, SCRIPTED],
   difficulty: ["1", "2", "3", "4", "5"],
   faction: ["random", ...ENEMY_FACTIONS.map((f) => f.id)],
   role: ["random", ...PLAYER_ROLES],
@@ -131,7 +131,7 @@ export function parseOptions(input: Partial<OptionValues>): ParsedOptions {
     map: v.map,
     params: {
       difficulty: Number(v.difficulty) as Difficulty,
-      mission: v.mission as Mission | "random",
+      mission: v.mission as MissionChoice,
       ...(hostages !== undefined ? { hostages } : {}),
       ...(bombs !== undefined ? { bombs } : {}),
       defendTime,

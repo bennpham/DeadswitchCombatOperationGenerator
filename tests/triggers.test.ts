@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { advancedView } from "../src/edit";
 import { type GenerateParams, type GenerateResult, MISSIONS, generateOperation } from "../src/generate";
-import { OPTION_CHOICES } from "../src/options";
+import { OPTION_CHOICES, OPTION_DEFAULTS, parseOptions } from "../src/options";
 import type { Trigger } from "../src/ops/triggers";
 import { addAction, addTrigger, customTriggerId, editAction, editTrigger, moveAction, moveStep, removeAction, removeTrigger } from "../src/triggers/edit";
 import { previewMarkers, summaryLines } from "../src/describe";
@@ -208,9 +208,25 @@ describe("recipes", () => {
 });
 
 describe("scripted missions", () => {
-  it("are never rolled: random picks only the built-in modes, and only converting makes a mission", () => {
+  it("picking Mission makes a scripted op that starts won when every enemy is dead, with no hand edits", () => {
+    const r = gen({ seed: 3, mission: "mission" });
+    valid(r);
+    expect(r.envelope.data.gameModeID).toBe("mission");
+    expect(r.envelope.data.map.gameModeId).toBe("mission");
+    expect(r.summary).toMatchObject({ mission: "elimination", scriptedFrom: "op_elimination" });
+    expect(r.summary.edits).toBeUndefined();
+    expect(triggersOf(r).some((t) => t.id.startsWith("recipe_win_all_dead_"))).toBe(true);
+    expect(summaryLines(r.summary)[0]).toContain("(scripted mission, ");
+    // The same enemies as the elimination op from that seed.
+    const base = gen({ seed: 3, mission: "elimination" });
+    expect(r.summary.enemies).toEqual(base.summary.enemies);
+    const parsed = parseOptions({ ...OPTION_DEFAULTS, mission: "mission" });
+    expect(parsed.ok && parsed.params.mission).toBe("mission");
+  });
+
+  it("are never rolled: random picks only the built-in modes", () => {
     expect(MISSIONS as readonly string[]).not.toContain("mission");
-    expect(OPTION_CHOICES.mission).not.toContain("mission");
+    expect(OPTION_CHOICES.mission).toContain("mission"); // picked by name only
     for (let seed = 1; seed <= 40; seed++) {
       const r = gen({ seed, mission: "random" });
       expect(r.envelope.data.gameModeID).not.toBe("mission");
