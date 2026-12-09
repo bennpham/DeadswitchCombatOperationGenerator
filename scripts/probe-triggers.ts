@@ -175,6 +175,38 @@ const probes: { file: string; title: string; check: string[]; params: Partial<Ge
     check: ["Stay at the start. '60 seconds left!' at 1:00, '10 seconds left!' at 1:50, then 'Out of time.' and the match ends with a loss at 2:00."],
   },
   {
+    // Why the every-enemy-dead win didn't come (2026-12-09): what {teams.1.length} counts, and
+    // whether a tick trigger switched on by action 46 runs. Built with the free-form editor.
+    file: "probe_mission_all_dead_debug",
+    title: "Probe All Dead Debug",
+    params: { mission: "mission", faction: "militia", difficulty: 1, ambushes: 0, reinforcements: "off" },
+    edit: (r) => {
+      // custom_1: after every enemy kill, the count, at once and 1 s later.
+      r = addTrigger(r, "objectKilled", { team: "1" });
+      r = editTrigger(r, "custom_1", { once: false });
+      r = addAction(r, "custom_1", "message", { message: "Kill. teams.1.length now = {teams.1.length}" });
+      r = addAction(r, "custom_1", "message", { message: "1 s later: teams.1.length = {teams.1.length}" }, 1000);
+      // custom_2: a tick trigger that starts off; custom_3 switches it on at 3 s. It says so once.
+      r = addTrigger(r, "tick");
+      r = editTrigger(r, "custom_2", { once: false, disabled: true });
+      r = addAction(r, "custom_2", "enableTrigger", { id: "custom_2", bDisabled: true });
+      r = addAction(r, "custom_2", "message", { message: "[color=lime]A tick trigger switched on by action 46 ran[/color]" });
+      r = addTrigger(r);
+      r = addAction(r, "custom_3", "enableTrigger", { id: "custom_2", bDisabled: false }, 3000);
+      // custom_4: a tick check that is on from the start: is {teams.1.length} == 0 ever true?
+      r = addTrigger(r, "tick");
+      r = editTrigger(r, "custom_4", { once: false, conditions: [{ target: "{teams.1.length}", operator: "==", value: "0" }] });
+      r = addAction(r, "custom_4", "enableTrigger", { id: "custom_4", bDisabled: true });
+      r = addAction(r, "custom_4", "message", { message: "[color=lime]Tick check saw teams.1.length == 0[/color]" });
+      return r;
+    },
+    check: [
+      "At about 3 s: 'A tick trigger switched on by action 46 ran' (once). Nothing: enabling a tick trigger doesn't work.",
+      "Kill enemies: each kill shows the count twice. Note the numbers, especially after the last enemy dies.",
+      "After the last kill: 'Tick check saw teams.1.length == 0'? Then about 2 s later the mission's own win should come too.",
+    ],
+  },
+  {
     // Built the way the free-form editor and the paste box build triggers (src/triggers/edit.ts, paste.ts).
     file: "probe_trigger_freeform",
     title: "Probe Free-form Triggers",
