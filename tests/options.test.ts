@@ -46,6 +46,13 @@ describe("parseOptions (shared by the CLI and the web UI)", () => {
     );
   });
 
+  it("reads an empty or capitalised time limit and defend time as auto (the box's placeholder)", () => {
+    for (const s of ["", "  ", "Auto", "AUTO"]) {
+      const p = parseOptions({ "time-limit": s, "defend-time": s });
+      expect(p.ok && p.params).toMatchObject({ timeLimit: "auto", defendTime: "auto" });
+    }
+  });
+
   it("takes any health multiplier above 0, no made-up range", () => {
     for (const h of ["0.01", "0.5", "10", "50"]) {
       expect(parseOptions({ "enemy-health": h, "ally-health": h }).ok).toBe(true);

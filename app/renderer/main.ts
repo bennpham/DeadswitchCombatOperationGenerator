@@ -20,6 +20,7 @@ declare global {
 const api = window.api;
 
 const STORAGE_KEY = "dsc-opgen-options";
+/** Ids of the form sections the user has opened or closed away from the page's default. */
 const SECTIONS_KEY = "dsc-opgen-closed-sections";
 const OPTION_KEYS = Object.keys(OPTION_DEFAULTS) as OptionKey[];
 
@@ -142,8 +143,8 @@ async function run(): Promise<void> {
   if (!parsed.ok) {
     for (const e of parsed.errors) {
       field(e.key).closest(".row")?.classList.add("invalid");
-      const section = field(e.key).closest("details");
-      if (section) section.open = true;
+      // Open every section around the field (a sub-section sits inside another).
+      for (let d = field(e.key).closest("details"); d; d = d.parentElement?.closest("details") ?? null) d.open = true;
       problems.push(`${labelOf(e.key)} ${e.message}`);
     }
   }
@@ -272,20 +273,25 @@ function activeOptions(): OptionValues {
   return out;
 }
 
-/** Remember which form sections are collapsed. */
+/**
+ * Remember which form sections the user opened or closed. Stored: the ids whose state differs from
+ * the page's default (the `open` attribute), so sections that start closed, like the multipliers,
+ * are remembered when opened, and older saves (a list of closed sections) still read the same.
+ */
 function restoreSections(): void {
   const sections = [...form.querySelectorAll<HTMLDetailsElement>("details.section")];
-  let closed: unknown = [];
+  const defaults = new Map(sections.map((d) => [d, d.open]));
+  let flipped: unknown = [];
   try {
-    closed = JSON.parse(localStorage.getItem(SECTIONS_KEY) ?? "[]");
+    flipped = JSON.parse(localStorage.getItem(SECTIONS_KEY) ?? "[]");
   } catch {
-    // Unreadable: all open.
+    // Unreadable: every section at its default.
   }
   for (const d of sections) {
-    if (Array.isArray(closed) && closed.includes(d.id)) d.open = false;
+    if (Array.isArray(flipped) && flipped.includes(d.id)) d.open = !defaults.get(d);
     d.addEventListener("toggle", () => {
       try {
-        localStorage.setItem(SECTIONS_KEY, JSON.stringify(sections.filter((x) => !x.open).map((x) => x.id)));
+        localStorage.setItem(SECTIONS_KEY, JSON.stringify(sections.filter((x) => x.open !== defaults.get(x)).map((x) => x.id)));
       } catch {
         // Storage off: not remembered.
       }

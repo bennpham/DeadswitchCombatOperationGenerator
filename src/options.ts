@@ -98,8 +98,10 @@ export function parseOptions(input: Partial<OptionValues>): ParsedOptions {
   const bombs = v.bombs.trim() === "" ? undefined : Number(v.bombs);
   if (bombs !== undefined && (!isWhole(v.bombs) || bombs < 1)) bad("bombs", "must be a whole number, 1 or more (or empty for the difficulty default)");
 
-  const defendTime = v["defend-time"] === "auto" ? "auto" : Number(v["defend-time"]);
-  if (defendTime !== "auto" && !(v["defend-time"].trim() !== "" && Number.isFinite(defendTime) && defendTime > 0)) {
+  // An empty box shows the "auto" placeholder, so empty (or "Auto") means auto.
+  const isAuto = (s: string) => s.trim() === "" || s.trim().toLowerCase() === "auto";
+  const defendTime = isAuto(v["defend-time"]) ? "auto" : Number(v["defend-time"]);
+  if (defendTime !== "auto" && !(Number.isFinite(defendTime) && defendTime > 0)) {
     bad("defend-time", 'must be "auto" or seconds above 0');
   }
 
@@ -116,7 +118,7 @@ export function parseOptions(input: Partial<OptionValues>): ParsedOptions {
   const enemyHealth = health("enemy-health");
   const allyHealth = health("ally-health");
 
-  const timeLimit = v["time-limit"] === "auto" ? "auto" : Number(v["time-limit"]);
+  const timeLimit = isAuto(v["time-limit"]) ? "auto" : Number(v["time-limit"]);
   if (timeLimit !== "auto" && (!isWhole(v["time-limit"]) || timeLimit < MIN_TIME_LIMIT || timeLimit > MAX_TIME_LIMIT)) {
     bad("time-limit", `must be "auto" or whole minutes from ${MIN_TIME_LIMIT} to ${MAX_TIME_LIMIT}`);
   }
