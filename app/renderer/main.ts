@@ -24,8 +24,6 @@ const api = window.api;
 const STORAGE_KEY = "dsc-opgen-options";
 /** Ids of the form sections the user has opened or closed away from the page's default. */
 const SECTIONS_KEY = "dsc-opgen-closed-sections";
-/** Which tab of the left panel is showing ("basic" or "advanced"). */
-const TAB_KEY = "dsc-opgen-tab";
 const OPTION_KEYS = Object.keys(OPTION_DEFAULTS) as OptionKey[];
 
 const LABELS: Record<string, Record<string, string>> = {
@@ -140,7 +138,13 @@ async function start(): Promise<void> {
   });
   $<HTMLSelectElement>("zoom").addEventListener("change", applyZoom);
   syncRelevance();
-  showTab(localStorage.getItem(TAB_KEY) === "advanced" ? "advanced" : "basic");
+  // Always opens on Basic: the Advanced tab is for after generating.
+  showTab("basic");
+  try {
+    localStorage.removeItem("dsc-opgen-tab"); // remembered by earlier versions
+  } catch {
+    // Storage off: nothing to clear.
+  }
   drawAdvanced();
 
   if (game) await run();
@@ -296,11 +300,6 @@ function showTab(tab: "basic" | "advanced"): void {
   $("main").classList.toggle("wide", advanced);
   $("tab-basic").classList.toggle("active", !advanced);
   $("tab-advanced").classList.toggle("active", advanced);
-  try {
-    localStorage.setItem(TAB_KEY, tab);
-  } catch {
-    // Storage off: not remembered.
-  }
 }
 
 /** True when there are no unsaved hand edits, or the user agrees to lose them. */
