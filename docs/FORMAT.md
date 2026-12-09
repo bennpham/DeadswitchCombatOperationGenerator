@@ -416,6 +416,11 @@ Conditions go only on triggers fired by their own event (24/50, a tick): action 
 
 **Fail when the VIP dies:** `event 24/50 id:"vip"` → `9 result:3 condition:17 conditionText:"..."`.
 
+**Scripted mission wins and losses** ✅ (app recipes, playtested 2026-12-09):
+- Hold out: the step's start runs its check with action 41 after N s (no conditions needed), with waves of `21` spawns on delays → objective complete → win (probe_mission_hold_and_lose).
+- Lose if an ally dies: one `event 24/50 id:<ally>` trigger per ally → `9 result:3 condition:4` (probe_mission_hold_and_lose).
+- Lose on a time limit: delayed messages at 1 min and 10 s left, then a delayed `9 result:3` (probe_mission_timer).
+
 **Evac:**
 - Use an obstacle `frame:"circle"`, with `isSensor`, `bDisabled:true` and `playerCollideTriggerId:"trigger_evac"`.
 - When the objective is complete, run `23 data:{bDisabled:false}`. Optionally also fly in a heli with `24/124`.

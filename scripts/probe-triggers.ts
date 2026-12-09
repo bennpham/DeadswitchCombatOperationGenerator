@@ -163,8 +163,8 @@ const probes: { file: string; title: string; check: string[]; params: Partial<Ge
       return addRecipe(m, "loss_friendly", { who: "allies", text: "An ally went down" });
     },
     check: [
-      "'Hold out for 60 s' shows at the start; 2 soldiers come at about 2 s and 32 s. After 60 s the match ends with a win.",
-      "Replay and let an ally die (shoot it with friendly fire, or let enemies): 'An ally went down.' shows and the match ends with a loss.",
+      "'Hold out for 60 s' shows at the start; 2 soldiers come at about 2 s and 32 s. After 60 s the match ends with a win. Passed 2026-12-09.",
+      "Replay and let an ally die (shoot it with friendly fire, or let enemies): 'An ally went down.' shows and the match ends with a loss. Passed 2026-12-09.",
     ],
   },
   {
@@ -172,7 +172,7 @@ const probes: { file: string; title: string; check: string[]; params: Partial<Ge
     title: "Probe Mission Timer",
     params: { mission: "hostage", faction: "militia", difficulty: 1, allies: 0, ambushes: 0, reinforcements: "off" },
     edit: (r) => addRecipe(addRecipe(convertToMission(r), "obj_reach", { text: "Don't go here: wait for the timer" }), "loss_timer", { minutes: 2 }),
-    check: ["Stay at the start. '60 seconds left!' at 1:00, '10 seconds left!' at 1:50, then 'Out of time.' and the match ends with a loss at 2:00."],
+    check: ["Stay at the start. '60 seconds left!' at 1:00, '10 seconds left!' at 1:50, then 'Out of time.' and the match ends with a loss at 2:00. Passed 2026-12-09."],
   },
   {
     // Why the every-enemy-dead win didn't come (2026-12-09): what {teams.1.length} counts, and
