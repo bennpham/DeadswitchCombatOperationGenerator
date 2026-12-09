@@ -5,12 +5,18 @@
 //
 // A step's triggers (one recipe group, "recipe_obj_reach_2"):
 //   <S>_start   adds the objective and sets the stage (step 1 at match start, later ones run by the step before)
-//   <S>         the step's own mechanics (a kill, a zone, a switch...), guarded by the stage
+//   <S>         the step's own mechanics (a kill, a zone, a switch...)
+//   <S>_check   for zones, switches and targets: a tick trigger that completes the objective once
+//               its flag is set and it's this step's turn
 //   <S>_done    on the objective completing: run the next step's start, or win
+//
+// The stage guard goes only on triggers fired by their own event (a kill, a tick): the game checks
+// conditions there, but not on a trigger run by action 41, and maybe not on one a zone or switch
+// runs (FORMAT.md §4). So a zone or switch only sets a flag, and the tick check reads it.
 
 import type { BuildContext } from "../ops/context";
-import { Act, type Trigger, type TriggerAction, manualTrigger, matchStartTrigger } from "../ops/triggers";
-import { ACTIONS, EVENTS, findAction, head } from "./catalog";
+import { Act, type Trigger, type TriggerAction, manualTrigger, matchStartTrigger, tickTrigger } from "../ops/triggers";
+import { ACTIONS, EVENTS, findAction, findEvent, head } from "./catalog";
 import { recipeGroup } from "./view";
 
 /** The variable holding the current step's number. */
@@ -28,7 +34,7 @@ export interface StepSpec {
   maxProgress?: number;
   /** Extra actions when the step starts (reset a counter, arm a target). */
   onStart?: TriggerAction[];
-  /** The step's mechanics; each gets the stage condition added. */
+  /** The step's mechanics. Those fired by their own event get the stage condition added. */
   mechanics: Trigger[];
 }
 
@@ -45,6 +51,15 @@ export function stepsOf(triggers: readonly Trigger[]): { id: string; stage: numb
 
 /** The condition that guards a step's mechanics. */
 export const atStage = (stage: number) => ({ target: `{vars.${STAGE_VAR}}`, operator: "==", value: stage });
+
+/**
+ * The tick check that completes step `id`'s objective once `{vars.flag} == 1` (and, added by
+ * addStep, once it's the step's turn); it turns itself off so it runs once. `extra` runs with it.
+ */
+export function flagCheck(id: string, flag: string, extra: TriggerAction[] = []): Trigger {
+  const check = `${id}_check`;
+  return tickTrigger(check, [Act.enable(check, false), completeObjective(id), ...extra], [{ target: `{vars.${flag}}`, operator: "==", value: 1 }]);
+}
 
 /** The action that completes a step's objective. */
 export function completeObjective(id: string, delay = 0): TriggerAction {
@@ -84,7 +99,7 @@ export function addStep(ctx: BuildContext, step: StepSpec): void {
     prevDone.actions = [Act.message("[color=lime]Objective complete.[/color]"), Act.run(startId, 1500)];
   }
   for (const m of step.mechanics) {
-    m.conditions = [...m.conditions, atStage(stage)];
+    if (findEvent(m.event)?.key !== "manual") m.conditions = [...m.conditions, atStage(stage)];
     ctx.triggers.push(m);
   }
   ctx.triggers.push({

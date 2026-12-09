@@ -243,9 +243,19 @@ describe("scripted missions", () => {
     expect(m.envelope.data.gameModeID).toBe("mission");
     expect(m.envelope.data.map.gameModeId).toBe("mission");
     expect(m.summary.scriptedFrom).toBe("op_bomb");
+    // A tick check (conditions hold on tick events, not on run triggers), off until 2 s in, that
+    // turns itself off when it wins.
     const check = triggersOf(m).find((t) => t.id === "recipe_win_all_dead_1_check")!;
+    expect(check.event).toEqual({ eventId: 5 });
+    expect(check.bDisabled).toBe(true);
     expect(check.conditions).toEqual([{ target: "{teams.1.length}", operator: "==", value: 0 }]);
-    expect(check.actions[1]!.gameEvent).toMatchObject({ eventId: 9, result: 1, winningTeam: 0 });
+    expect(check.actions.map((a) => a.gameEvent)).toEqual([
+      { eventId: 46, id: check.id, bDisabled: true },
+      expect.objectContaining({ eventId: 25, type: 3 }),
+      expect.objectContaining({ eventId: 9, result: 1, winningTeam: 0 }),
+    ]);
+    expect(triggersOf(m).find((t) => t.id === "recipe_win_all_dead_1")!.actions[0]).toEqual({ delay: 2000, gameEvent: { eventId: 46, id: check.id, bDisabled: false } });
+    expect(triggerWarnings(m.envelope)).toEqual([]);
     expect(() => convertToMission(m)).toThrow("already a scripted mission");
     // Without a win it can't be won: the validator says so.
     const noWin = removeTrigger(m, "recipe_win_all_dead_1");
@@ -270,7 +280,20 @@ describe("scripted missions", () => {
     expect(t("recipe_obj_kill_1_start").actions[1]!.gameEvent).toMatchObject({ eventId: 15, type: 27, id: "recipe_obj_kill_1", maxProgress: 3, bAutoComplete: true });
     expect(t("recipe_obj_kill_1").conditions).toEqual([{ target: "{vars.mission_stage}", operator: "==", value: 1 }]);
     expect(t("recipe_obj_kill_1_done").actions[1]!.gameEvent).toEqual({ eventId: 41, id: "recipe_obj_reach_1_start" });
-    expect(t("recipe_obj_reach_1").conditions[0]!.value).toBe(2);
+    // A zone (or switch) only sets a flag, cleared at the step's start; a tick check guarded by the
+    // stage completes it. No conditions on a trigger the game may run without checking them.
+    expect(t("recipe_obj_reach_1").conditions).toEqual([]);
+    expect(t("recipe_obj_reach_1").actions.map((a) => a.gameEvent)).toEqual([{ eventId: 45, id: "recipe_obj_reach_1_reached", value: 1 }]);
+    expect(t("recipe_obj_reach_1_start").actions.map((a) => a.gameEvent)).toContainEqual({ eventId: 45, id: "recipe_obj_reach_1_reached", value: 0 });
+    expect(t("recipe_obj_reach_1_check")).toMatchObject({
+      event: { eventId: 5 },
+      conditions: [
+        { target: "{vars.recipe_obj_reach_1_reached}", operator: "==", value: 1 },
+        { target: "{vars.mission_stage}", operator: "==", value: 2 },
+      ],
+    });
+    expect(t("recipe_obj_use_1_check").actions.map((a) => a.gameEvent.eventId)).toEqual([46, 15, 23]);
+    expect(t("recipe_obj_destroy_1_check").conditions.map((c) => c.value)).toEqual([1, 4]);
     expect(t("recipe_obj_use_1_done").actions[1]!.gameEvent).toEqual({ eventId: 41, id: "recipe_obj_destroy_1_start" });
     expect(t("recipe_obj_destroy_1_done").actions[1]!.gameEvent).toMatchObject({ eventId: 9, result: 1 });
     expect(t("recipe_obj_destroy_1").event).toMatchObject({ eventId: 24, type: 50, id: enemy.id });

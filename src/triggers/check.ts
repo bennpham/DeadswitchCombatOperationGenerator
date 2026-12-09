@@ -64,6 +64,9 @@ export function checkTriggers(map: DscMap): TriggerProblems {
     const ev = findEvent(t.event);
     sure(`trigger ${t.id}: event`, ev, t.event);
     linksIn(`trigger ${t.id}: event`, ev, t.event);
+    if (ev?.key === "manual" && (t.conditions ?? []).length > 0) {
+      warnings.push(`trigger ${t.id}: its conditions may be ignored: it runs only when linked or run by another trigger, and Run trigger (41) skips conditions in game. Gate it with a tick trigger instead`);
+    }
     for (const c of t.conditions ?? []) {
       const op = OPERATORS.find((o) => o.op === c.operator);
       if (!op || op.confidence === "unknown") errors.push(`trigger ${t.id}: condition operator "${c.operator}" is unverified (❓)`);

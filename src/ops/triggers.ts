@@ -29,6 +29,15 @@ export function manualTrigger(id: string, actions: TriggerAction[], opts: { once
   };
 }
 
+/**
+ * A trigger the game runs every tick (about 1 s) while its conditions hold: the proven way to gate
+ * on a variable (FORMAT.md §4.4, Timer). Conditions are checked here, unlike on a trigger run by
+ * action 41. `disabled` keeps it off until an Enable action (46) turns it on.
+ */
+export function tickTrigger(id: string, actions: TriggerAction[], conditions: Trigger["conditions"], opts: { disabled?: boolean } = {}): Trigger {
+  return { id, bDisabled: opts.disabled === true, event: head(EVENTS.tick), actions, conditions };
+}
+
 /** A trigger that runs once, when the match starts and the players have spawned. */
 export function matchStartTrigger(id: string, actions: TriggerAction[]): Trigger {
   return { id, bDisabled: false, numExecutions: 1, event: head(EVENTS.matchStart), actions, conditions: [] };
@@ -79,6 +88,10 @@ export const Act = {
     // FORMAT.md §4.2: result 1 win / 3 loss; condition 5 objective completed / 4 objective failed.
     const g = outcome === "win" ? { result: 1, condition: 5, winningTeam: 0 } : { result: 3, condition: 4, winningTeam: 1 };
     return { delay, gameEvent: { eventId: ACTIONS.endMatch.eventId, ...g, ...(text ? { conditionText: text } : {}) } };
+  },
+  /** Turn a trigger on or off (46). A tick check turns itself off once it has done its job. */
+  enable(triggerId: string, on: boolean, delay = 0): TriggerAction {
+    return { delay, gameEvent: { eventId: ACTIONS.enableTrigger.eventId, id: triggerId, bDisabled: !on } };
   },
   /**
    * Make a usable object unusable (action 23, bInteractable false): a button whose trigger has done

@@ -24,11 +24,12 @@ import {
   onKilledTrigger,
   onTeamKilledTrigger,
   onVarTrigger,
+  tickTrigger,
 } from "../ops/triggers";
 import { ACTIONS, head } from "./catalog";
 import { ambushSpawnSpots } from "../ops/ambushes";
 import { ZONE, addFloorZone, waveActions } from "../ops/waves";
-import { addStep, completeObjective } from "./steps";
+import { addStep, completeObjective, flagCheck } from "./steps";
 import { RECIPE_PREFIX, recipeGroup } from "./view";
 
 /** How far (map px) from a reachable floor a picked point may be. */
@@ -408,14 +409,17 @@ const winAllDead: Recipe = {
   noSpot: true,
   params: [{ key: "message", label: "Message", kind: "text", default: "[color=lime]Area clear. Mission accomplished.[/color]" }],
   build({ ctx, triggerId, sub, values }) {
-    // On every enemy death, look again half a second later (so the dead one is gone from the count).
+    // A tick check (conditions hold on tick events, not on a run trigger: FORMAT.md §4), switched
+    // on 2 s after the start so it never looks before the enemies are in; it switches itself off.
     const check = sub("check");
     ctx.triggers.push(
-      onTeamKilledTrigger(triggerId, 1, [Act.run(check, 500)]),
-      manualTrigger(check, [Act.message(String(values.message)), Act.endMatch("win", "All enemies eliminated", 2000)], {
-        once: true,
-        conditions: [{ target: "{teams.1.length}", operator: "==", value: 0 }],
-      }),
+      matchStartTrigger(triggerId, [Act.enable(check, true, 2000)]),
+      tickTrigger(
+        check,
+        [Act.enable(check, false), Act.message(String(values.message)), Act.endMatch("win", "All enemies eliminated", 2000)],
+        [{ target: "{teams.1.length}", operator: "==", value: 0 }],
+        { disabled: true },
+      ),
     );
   },
 };
@@ -453,13 +457,22 @@ function progressAction(objectiveId: string, progress: string): TriggerAction {
 const objReach: Recipe = {
   id: "obj_reach",
   label: "Objective: reach a place",
-  help: `A waypoint to a zone on the floor; a player walking in completes it. ${STEP_HELP}`,
+  help: `A waypoint to a zone on the floor; a player walking in while it's up completes it. ${STEP_HELP}`,
   group: "Mission",
   missionOnly: true,
   params: [{ key: "text", label: "Objective text", kind: "text", default: "Reach the marked area" }],
   build({ ctx, spot, triggerId, values }) {
     const zone = addFloorZone(ctx, triggerId, spot.x, spot.surfaceY);
-    addStep(ctx, { id: triggerId, text: String(values.text), targetId: zone.id, mechanics: [manualTrigger(triggerId, [completeObjective(triggerId)])] });
+    // The zone sets a flag every time someone walks in; the flag is cleared when the step starts,
+    // so walking in only counts while the objective is up.
+    const reached = `${triggerId}_reached`;
+    addStep(ctx, {
+      id: triggerId,
+      text: String(values.text),
+      targetId: zone.id,
+      onStart: [Act.setVar(reached, 0)],
+      mechanics: [manualTrigger(triggerId, [Act.setVar(reached, 1)]), flagCheck(triggerId, reached)],
+    });
   },
 };
 
@@ -476,10 +489,18 @@ const objUse: Recipe = {
   ],
   build({ ctx, spot, triggerId, values }) {
     const label = String(values.label);
-    // No `uses` limit: a use before it's this step's turn must not spend it (the stage guards it).
+    // No `uses` limit: a use before it's this step's turn doesn't count, and must not spend it. The
+    // box sets a flag (cleared when the step starts); the tick check completes it and switches it off.
+    const used = `${triggerId}_used`;
     const box = addAt(ctx, spot, "crate", FLOOR_OFFSET, { type: "obstacle", frame: "box_small", bGodMode: true, bRespawn: false, bInteractable: true, interactText: label, interactTime: Number(values.time), interactTriggerId: triggerId, indicator: { text: label } }, "crate", label);
     own(ctx, box.id, triggerId);
-    addStep(ctx, { id: triggerId, text: String(values.text), targetId: box.id, mechanics: [manualTrigger(triggerId, [completeObjective(triggerId)])] });
+    addStep(ctx, {
+      id: triggerId,
+      text: String(values.text),
+      targetId: box.id,
+      onStart: [Act.setVar(used, 0)],
+      mechanics: [manualTrigger(triggerId, [Act.setVar(used, 1)]), flagCheck(triggerId, used, [Act.switchOff(box.id)])],
+    });
   },
 };
 
@@ -495,18 +516,11 @@ const objDestroy: Recipe = {
   ],
   build({ r, ctx, spot, triggerId, sub, values }) {
     const targetId = values.target === "barrel" ? placeBarrel(ctx, spot, triggerId) : nearestEnemy(r, spot).id;
-    // Its death sets a flag whenever it happens; a check runs on the death and when the step
-    // starts, and completes the objective once it's both this step's turn and done.
+    // Its death sets a flag whenever it happens (before its turn too); the tick check completes the
+    // objective once it's both this step's turn and done.
     const dead = `${triggerId}_dead`;
-    const check = sub("check");
-    addStep(ctx, {
-      id: triggerId,
-      text: String(values.text),
-      targetId,
-      onStart: [Act.run(check, 500)],
-      mechanics: [manualTrigger(check, [completeObjective(triggerId)], { conditions: [{ target: `{vars.${dead}}`, operator: "==", value: 1 }] })],
-    });
-    ctx.triggers.push(onKilledTrigger(triggerId, targetId, [Act.setVar(dead, 1), Act.run(check, 100)]));
+    addStep(ctx, { id: triggerId, text: String(values.text), targetId, mechanics: [flagCheck(triggerId, dead)] });
+    ctx.triggers.push(onKilledTrigger(triggerId, targetId, [Act.setVar(dead, 1)]));
   },
 };
 

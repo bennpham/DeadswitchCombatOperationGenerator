@@ -187,11 +187,17 @@ const probes: { file: string; title: string; check: string[]; params: Partial<Ge
       r = addTrigger(r, "varSet", { id: "phase", value: "1" });
       r = addAction(r, "custom_2", "message", { message: "[color=lime]Variable event: phase is {vars.phase}[/color]" });
       r = addAction(r, "custom_2", "cameraShake", { duration: "600", intensity: "4" });
-      // custom_3: run at 6 s, but only if phase is 2: it never shows.
+      // custom_3: run at 6 s, but only if phase is 2. It shows anyway: Run trigger (41) skips
+      // conditions (seen 2026-12-09). Kept to show it.
       r = addTrigger(r, "manual");
       r = editTrigger(r, "custom_3", { conditions: [{ target: "{vars.phase}", operator: "==", value: "2" }] });
-      r = addAction(r, "custom_3", "message", { message: "[color=red]WRONG: this condition should have stopped me[/color]" });
+      r = addAction(r, "custom_3", "message", { message: "[color=red]Run trigger skipped my condition[/color]" });
       r = addAction(r, "custom_1", "runTrigger", { id: "custom_3" }, 6000);
+      // custom_4: a walk-in zone whose trigger has the same false condition: do links check it?
+      r = addTrigger(r, "manual");
+      r = editTrigger(r, "custom_4", { conditions: [{ target: "{vars.phase}", operator: "==", value: "2" }] });
+      r = addAction(r, "custom_4", "message", { message: "[color=red]The zone skipped my condition[/color]" });
+      r = placeLinked(r, "custom_4", "zone", ahead(r, 600));
       // A pasted slot-machine-style roll, done with action 41: roll at 8 s, then show the roll.
       const roll = [
         { id: "trigger_roll", event: { eventId: 8 }, numExecutions: 1, actions: [
@@ -204,7 +210,8 @@ const probes: { file: string; title: string; check: string[]; params: Partial<Ge
     },
     check: [
       "At about 3 s: 'Variable event: phase is 1' in green, with a short camera shake.",
-      "At 6 s: nothing (a red 'WRONG' message means conditions don't stop a run trigger).",
+      "At 6 s: a red 'Run trigger skipped my condition' (known: 41 doesn't check conditions).",
+      "Walk ahead into the zone after 3 s: NOTHING should show. A red 'The zone skipped my condition' means zone links skip conditions too.",
       "At about 8.5 s: 'Rolled a N' with N from 1 to 6. Replay: N changes.",
     ],
   },
