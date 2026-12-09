@@ -44,6 +44,11 @@ export function onVarTrigger(id: string, name: string, value: number | string, a
   return { id, bDisabled: false, ...(opts.once ? { numExecutions: 1 } : {}), event: { ...head(EVENTS.varSet), id: name, value }, actions, conditions: [] };
 }
 
+/** A trigger that runs when the object with this id is killed or destroyed (24/50 with an id). */
+export function onKilledTrigger(id: string, objectId: string, actions: TriggerAction[]): Trigger {
+  return { id, bDisabled: false, numExecutions: 1, event: { ...head(EVENTS.objectKilled), id: objectId }, actions, conditions: [] };
+}
+
 /** A trigger that runs the first time the object with this id takes damage. */
 export function onDamagedTrigger(id: string, objectId: string, actions: TriggerAction[]): Trigger {
   return {

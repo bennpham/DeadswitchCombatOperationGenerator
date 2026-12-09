@@ -14,7 +14,17 @@ import { Placer, type Spot } from "../map/placement";
 import { FLOOR_OFFSET } from "../catalog/offsets";
 import { type BuildContext, addAt, depthWeight } from "../ops/context";
 import { spawnSafeRadius } from "../ops/enemies";
-import { Act, type Trigger, type TriggerAction, manualTrigger, matchStartTrigger, onTeamKilledTrigger, onVarTrigger } from "../ops/triggers";
+import {
+  Act,
+  type Trigger,
+  type TriggerAction,
+  manualTrigger,
+  matchStartTrigger,
+  onDamagedTrigger,
+  onKilledTrigger,
+  onTeamKilledTrigger,
+  onVarTrigger,
+} from "../ops/triggers";
 import { ACTIONS, head } from "./catalog";
 import { ambushSpawnSpots } from "../ops/ambushes";
 import { ZONE, addFloorZone, waveActions } from "../ops/waves";
@@ -206,6 +216,7 @@ const interactSwitch: Recipe = {
       "crate",
       label,
     );
+    own(ctx, box.id, triggerId);
     const actions: TriggerAction[] = [Act.message(String(values.message))];
     if (values.effect === "door") {
       const doors = r.envelope.data.map.objects
@@ -260,7 +271,59 @@ const killCounter: Recipe = {
   },
 };
 
-export const RECIPES: readonly Recipe[] = [messageZone, ambushZone, timedWave, interactSwitch, killCounter];
+/** Mark a placed object as the recipe's, so it goes when the recipe is removed. */
+function own(ctx: BuildContext, objectId: string, triggerId: string): void {
+  const p = ctx.placements.find((x) => x.id === objectId);
+  if (p) p.owner = triggerId;
+}
+
+/** How far (px) from the spot an enemy may stand to be the target. */
+const TARGET_RANGE = 1500;
+
+const shootTrigger: Recipe = {
+  id: "shoot_trigger",
+  label: "Shoot to trigger",
+  help: "When a target is first hit, or destroyed, show a message and optionally call in a wave. The target is an explosive barrel placed at the spot, or the enemy nearest to it.",
+  group: "Enemies",
+  spawns: (v) => v.then === "wave",
+  params: [
+    { key: "target", label: "Target", kind: "choice", default: "barrel", choices: [{ id: "barrel", label: "A new explosive barrel" }, { id: "enemy", label: "The nearest enemy" }] },
+    { key: "when", label: "When it is", kind: "choice", default: "hit", choices: [{ id: "hit", label: "First hit" }, { id: "destroyed", label: "Destroyed or killed" }] },
+    { key: "message", label: "Message", kind: "text", default: "[color=orange]That woke them up. Here they come![/color]" },
+    { key: "then", label: "Then", kind: "choice", default: "wave", choices: [{ id: "wave", label: "Call in a wave" }, { id: "nothing", label: "Nothing else" }] },
+    ENEMIES_PARAM,
+    sizeParam(4),
+  ],
+  build({ r, ctx, spot, triggerId, values }) {
+    let targetId: string;
+    if (values.target === "barrel") {
+      const barrel = addAt(ctx, spot, "crate", FLOOR_OFFSET, { type: "obstacle", frame: "barrel_explosive", bRespawn: false }, "crate", "barrel");
+      own(ctx, barrel.id, triggerId);
+      targetId = barrel.id;
+    } else {
+      const map = r.envelope.data.map;
+      const enemies = r.placements
+        .filter((p) => p.kind === "enemy" || p.kind === "boss")
+        .map((p) => map.objects.find((o) => o.id === p.id)!)
+        .filter((o) => o && o.team === 1)
+        .map((o) => ({ o, d: Math.hypot(o.position.x - spot.x, o.position.y - spot.surfaceY) }))
+        .filter(({ d }) => d <= TARGET_RANGE)
+        .sort((a, b) => a.d - b.d);
+      if (!enemies[0]) throw new Error(`No enemy within ${TARGET_RANGE} px of there; pick a point next to one`);
+      targetId = enemies[0].o.id;
+    }
+    const actions: TriggerAction[] = [Act.message(String(values.message))];
+    if (values.then === "wave") {
+      // The wave comes from out of sight around the target, like an ambush.
+      const spots = ambushSpawnSpots(ctx, { x: spot.x, y: spot.surfaceY }, 2);
+      if (spots.length === 0) throw new Error("No room for a wave near there; pick a point with more floor around it");
+      actions.push(...waveActions(ctx, waveFaction(r, values.enemies!), spots, Number(values.size), "shoot trigger", 300));
+    }
+    ctx.triggers.push(values.when === "hit" ? onDamagedTrigger(triggerId, targetId, actions) : onKilledTrigger(triggerId, targetId, actions));
+  },
+};
+
+export const RECIPES: readonly Recipe[] = [messageZone, ambushZone, timedWave, interactSwitch, killCounter, shootTrigger];
 
 // --- Adding one ------------------------------------------------------------------
 

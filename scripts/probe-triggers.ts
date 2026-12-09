@@ -91,6 +91,19 @@ const probes: { file: string; title: string; check: string[]; params: Partial<Ge
       "Neither message shows again on later kills.",
     ],
   },
+  {
+    file: "probe_trigger_shoot",
+    title: "Probe Shoot To Trigger",
+    params: { mission: "hostage", faction: "militia", ambushes: 0, reinforcements: "off" },
+    edit: (r) => {
+      const barrel = addRecipe(r, "shoot_trigger", { when: "destroyed", then: "nothing", message: "[color=yellow]Barrel destroyed.[/color]" }, ahead(r, 700));
+      return addRecipe(barrel, "shoot_trigger", { target: "enemy", when: "hit", size: 3 }, ahead(r, 1600));
+    },
+    check: [
+      "An explosive barrel stands on the floor a little ahead. Blowing it up shows 'Barrel destroyed.' (24/50 on an object id).",
+      "Shooting the enemy nearest the second spot shows 'That woke them up' and 3 soldiers come from out of sight (24/48 on a soldier).",
+    ],
+  },
 ];
 
 for (const probe of probes) {

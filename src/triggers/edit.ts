@@ -20,6 +20,11 @@ export function removeTrigger(result: GenerateResult, id: string): GenerateResul
   const group = recipeGroup(id);
   const ids = group ? triggers(r).filter((t) => recipeGroup(t.id) === group).map((t) => t.id) : [id];
   for (const x of ids) r = dropOne(r, x);
+  // And the objects it placed (a shoot-to-trigger barrel).
+  if (group) {
+    const owned = new Set(r.placements.filter((p) => p.owner === group).map((p) => p.id));
+    r.envelope.data.map.objects = r.envelope.data.map.objects.filter((o) => !owned.has(o.id));
+  }
   // Objects a removed trigger owned (a recipe's switch box) leave the placements too.
   const left = new Set(r.envelope.data.map.objects.map((o) => o.id));
   r.placements = r.placements.filter((p) => left.has(p.id));

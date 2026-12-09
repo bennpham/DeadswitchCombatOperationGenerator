@@ -163,4 +163,24 @@ describe("recipes", () => {
     const second = add(after, "kill_counter", { then: "nothing" });
     expect(triggersOf(second).some((t) => t.id === "recipe_kill_counter_2")).toBe(true);
   });
+
+  it("shoot to trigger watches a new barrel or the nearest enemy", () => {
+    const r = gen({ seed: 10, mission: "hostage", faction: "militia", ambushes: 0 });
+    const barrel = add(r, "shoot_trigger", { then: "nothing", when: "destroyed" });
+    valid(barrel);
+    const t = triggersOf(barrel).find((x) => x.id === "recipe_shoot_trigger_1")!;
+    const target = barrel.envelope.data.map.objects.find((o) => o.id === t.event.id)!;
+    expect(target).toMatchObject({ type: "obstacle", frame: "barrel_explosive" });
+    expect(t.event).toMatchObject({ eventId: 24, type: 50 });
+    expect(removeTrigger(barrel, t.id).envelope.data.map.objects.some((o) => o.id === target.id)).toBe(false);
+
+    const enemy = r.envelope.data.map.objects.find((o) => r.placements.some((p) => p.id === o.id && p.kind === "enemy"))!;
+    const hit = add(r, "shoot_trigger", { target: "enemy", size: 2 }, { x: enemy.position.x, y: enemy.position.y });
+    valid(hit);
+    const t2 = triggersOf(hit).find((x) => x.id === "recipe_shoot_trigger_1")!;
+    expect(t2.event).toMatchObject({ eventId: 24, type: 48 });
+    expect(hit.envelope.data.map.objects.find((o) => o.id === t2.event.id)?.team).toBe(1);
+    // Removing it leaves the enemy in place.
+    expect(removeTrigger(hit, t2.id).envelope.data.map.objects.some((o) => o.id === t2.event.id)).toBe(true);
+  });
 });
