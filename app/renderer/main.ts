@@ -12,6 +12,7 @@ import { OPTION_CHOICES, OPTION_DEFAULTS, type OptionKey, type OptionValues, cli
 import { renderSvg } from "../../src/preview/svg";
 import { nearestReachableSpot } from "../../src/map/pick";
 import { removeTrigger } from "../../src/triggers/edit";
+import { addRecipe } from "../../src/triggers/recipes";
 import { triggerWarnings, validateOperation } from "../../src/validate";
 import type { GameInfo, MapEntry, RendererApi } from "../shared/ipc";
 import { renderAdvanced } from "./advanced";
@@ -301,6 +302,8 @@ function drawAdvanced(): void {
     duplicate: (ref, what) => applyEdit((r) => duplicateUnit(r, ref), what),
     removeTrigger: (id, what) => applyEdit((r) => removeTrigger(r, id), what),
     clearPick: () => setPicked(null),
+    addRecipe: (id, values, what) => applyEdit((r) => addRecipe(r, id, values, picked ?? undefined), what),
+    redraw: () => drawAdvanced(),
     locate: (p) => {
       if (last) centerOn(last.result.envelope.data.map.bounds, p);
     },

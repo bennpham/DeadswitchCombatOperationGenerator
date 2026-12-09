@@ -139,6 +139,8 @@ export interface GenerateSummary {
    * kind, for the briefing, since the faction's own names no longer fit them all.
    */
   mix?: { enemies: string; waves: string };
+  /** Triggers added by hand (recipes and custom ones, src/triggers). Absent = none. */
+  handTriggers?: number;
 }
 
 export interface GenerateResult {

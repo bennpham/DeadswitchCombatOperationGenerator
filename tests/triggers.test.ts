@@ -3,8 +3,9 @@ import { advancedView } from "../src/edit";
 import { type GenerateParams, type GenerateResult, generateOperation } from "../src/generate";
 import type { Trigger } from "../src/ops/triggers";
 import { removeTrigger } from "../src/triggers/edit";
+import { type ParamValue, RECIPES, addRecipe } from "../src/triggers/recipes";
 import { triggerViews } from "../src/triggers/view";
-import { validateOperation } from "../src/validate";
+import { triggerWarnings, validateOperation } from "../src/validate";
 import { testMap } from "./fixtures";
 
 const base = { date: "2026-12-05T00:00:00.000Z", gameVersion: "0.1.21-beta.3" };
@@ -56,5 +57,54 @@ describe("removeTrigger", () => {
 
   it("throws on a missing trigger", () => {
     expect(() => removeTrigger(gen(), "nope")).toThrow('No trigger "nope"');
+  });
+});
+
+describe("recipes", () => {
+  const add = (r: GenerateResult, id: string, values: Record<string, ParamValue> = {}, at?: { x: number; y: number }) => addRecipe(r, id, values, at);
+
+  it("every recipe adds valid scripting in every mode it allows, deterministically", () => {
+    for (const recipe of RECIPES) {
+      for (const mission of ["hostage", "sabotage", "assassination", "elimination"] as const) {
+        const r = gen({ seed: 7, mission, faction: "militia" });
+        if (recipe.spawns && mission === "elimination") {
+          expect(() => add(r, recipe.id)).toThrow(/doesn't count/);
+          continue;
+        }
+        const after = add(r, recipe.id);
+        valid(after);
+        expect(triggerWarnings(after.envelope)).toEqual([]);
+        expect(JSON.stringify(add(r, recipe.id).envelope)).toBe(JSON.stringify(after.envelope));
+        const mine = triggersOf(after).filter((t) => t.id.startsWith(`recipe_${recipe.id}_`));
+        expect(mine.length).toBeGreaterThan(0);
+        expect(after.summary.handTriggers).toBe(triggersOf(after).length - triggersOf(r).length);
+        // And it comes out cleanly.
+        const removed = mine.reduce((acc, t) => removeTrigger(acc, t.id), after);
+        valid(removed);
+        expect(removed.envelope.data.map.objects.length).toBe(r.envelope.data.map.objects.length);
+        expect(removed.summary.handTriggers).toBeUndefined();
+      }
+    }
+  });
+
+  it("goes where the user picked, snapped to the floor", () => {
+    const r = gen({ seed: 2, mission: "hostage" });
+    const start = r.envelope.data.player.position;
+    const after = add(r, "message_zone", { message: "Hello", once: false }, { x: start.x + 300, y: start.y - 40 });
+    valid(after);
+    const t = triggersOf(after).find((x) => x.id === "recipe_message_zone_1")!;
+    expect(t.numExecutions).toBeUndefined();
+    expect(t.actions[0]!.gameEvent.message).toBe("Hello");
+    const zone = after.envelope.data.map.objects.find((o) => o.playerCollideTriggerId === t.id)!;
+    expect(Math.abs(zone.position.x - (start.x + 300))).toBeLessThan(30);
+    expect(() => add(r, "message_zone", {}, { x: 0, y: -100000 })).toThrow(/isn't near a floor/);
+  });
+
+  it("numbers repeated recipes and checks values", () => {
+    const r = add(add(gen({ mission: "hostage" }), "message_zone"), "message_zone");
+    expect(triggersOf(r).filter((t) => t.id.startsWith("recipe_message_zone_")).map((t) => t.id)).toEqual(["recipe_message_zone_1", "recipe_message_zone_2"]);
+    expect(() => add(r, "message_zone", { message: " " })).toThrow("Message can't be empty");
+    expect(() => add(r, "message_zone", { nope: 1 })).toThrow('has no "nope"');
+    expect(() => add(r, "nope")).toThrow('Unknown recipe "nope"');
   });
 });

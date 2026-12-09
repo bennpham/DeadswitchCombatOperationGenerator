@@ -1,0 +1,61 @@
+// Probe ops for the trigger builder's recipes (docs/PLAN.md, M6). Each is a generated op with
+// recipes added through the same src/triggers calls the app uses, so what passes here works from
+// the app too. Load each in the in-game editor, play it, and tick off what it prints.
+// Usage: npx tsx scripts/probe-triggers.ts [mapId]   (default map_warehouse) -> out/probes/
+
+import fs from "node:fs";
+import path from "node:path";
+import { ROOT, loadMap } from "../cli/data";
+import { GAME_VERSION } from "../src/catalog/items.generated";
+import { type GenerateParams, type GenerateResult, generateOperation } from "../src/generate";
+import { addRecipe } from "../src/triggers/recipes";
+import { triggerViews } from "../src/triggers/view";
+import { triggerWarnings, validateOperation } from "../src/validate";
+
+const mapId = process.argv[2] ?? "map_warehouse";
+const outDir = path.join(ROOT, "out", "probes");
+fs.mkdirSync(outDir, { recursive: true });
+const common = { map: loadMap(mapId), seed: 4242, date: new Date().toISOString(), gameVersion: GAME_VERSION, side: "left" } as const;
+
+/** A point `dx` px ahead of the player start (toward the enemy side), for recipes that should be met early. */
+const ahead = (r: GenerateResult, dx: number) => {
+  const { player, map } = r.envelope.data;
+  const dir = player.position.x < map.teamSpawns[1].x ? 1 : -1;
+  return { x: player.position.x + dir * dx, y: player.position.y };
+};
+
+const probes: { file: string; title: string; check: string[]; params: Partial<GenerateParams>; edit: (r: GenerateResult) => GenerateResult }[] = [
+  {
+    file: "probe_trigger_message_zone",
+    title: "Probe Message Zone",
+    params: { mission: "hostage", faction: "militia", ambushes: 0, reinforcements: "off" },
+    edit: (r) => {
+      const once = addRecipe(r, "message_zone", { message: "[color=yellow]Zone 1: you see this once.[/color]", once: true }, ahead(r, 500));
+      return addRecipe(once, "message_zone", { message: "[b]Zone 2[/b]: you see this every time you enter.", once: false }, ahead(r, 1100));
+    },
+    check: [
+      "A few steps ahead, 'Zone 1: you see this once.' shows in yellow, and not again when you walk back in.",
+      "Further on, 'Zone 2: you see this every time you enter.' shows (Zone 2 in bold), and again each time you leave and re-enter.",
+    ],
+  },
+];
+
+for (const probe of probes) {
+  const r = probe.edit(generateOperation({ ...common, difficulty: 3, ...probe.params }));
+  r.envelope.data.name = probe.title;
+  const errors = validateOperation(r.envelope, r.analysis, r.placements, r.spawnPoints);
+  if (errors.length > 0) {
+    console.error(`${probe.file}: ${errors.join("; ")}`);
+    process.exitCode = 1;
+    continue;
+  }
+  const file = path.join(outDir, `${probe.file}.json`);
+  fs.writeFileSync(file, JSON.stringify(r.envelope));
+  console.log(`${probe.title}  -> ${path.relative(ROOT, file)}`);
+  for (const t of triggerViews(r).filter((v) => v.origin !== "generated")) {
+    console.log(`  ${t.id}: ${t.when} -> ${t.actions.map((a) => a.label).join(", ")}`);
+  }
+  for (const w of triggerWarnings(r.envelope)) console.log(`  unverified: ${w}`);
+  for (const c of probe.check) console.log(`  [ ] ${c}`);
+  console.log("");
+}

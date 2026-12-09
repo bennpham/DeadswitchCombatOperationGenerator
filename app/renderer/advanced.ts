@@ -18,6 +18,7 @@ import {
   type UnitView,
   WEAPON_GROUPS,
 } from "../../src/edit";
+import type { ParamValue } from "../../src/triggers/recipes";
 import { triggerSection } from "./triggers";
 
 export interface AdvancedHandlers {
@@ -26,8 +27,11 @@ export interface AdvancedHandlers {
   remove(ref: UnitRef, what: string): void;
   duplicate(ref: UnitRef, what: string): void;
   removeTrigger(id: string, what: string): void;
+  addRecipe(id: string, values: Record<string, ParamValue>, what: string): void;
   /** Forget the point picked on the preview. */
   clearPick(): void;
+  /** Draw the tab again (after a change that isn't an edit, like picking a recipe). */
+  redraw(): void;
   /** Scroll the preview to a map point. */
   locate(p: Vec2): void;
 }
@@ -226,7 +230,7 @@ export function row(label: string, control: HTMLElement): HTMLElement {
  * A select over plain values or labelled groups. The current value is always listed, even when
  * it's outside the choices (a preset's flare gun), so the select shows what the op has.
  */
-function select(choices: readonly Choice[], current: string, opts: { empty?: string }, onChange: (v: string) => void): HTMLSelectElement {
+export function select(choices: readonly Choice[], current: string, opts: { empty?: string }, onChange: (v: string) => void): HTMLSelectElement {
   const s = el("select", {}) as HTMLSelectElement;
   const listed = new Set<string>();
   if (opts.empty !== undefined) {

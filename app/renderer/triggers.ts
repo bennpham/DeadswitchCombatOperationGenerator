@@ -3,8 +3,9 @@
 
 import type { Vec2 } from "../../src/core/types";
 import { CONFIDENCE_MARK, type Confidence } from "../../src/triggers/catalog";
+import { type ParamValue, RECIPES, type Recipe, type RecipeParam } from "../../src/triggers/recipes";
 import type { TriggerView } from "../../src/triggers/view";
-import { type AdvancedHandlers, el, group } from "./advanced";
+import { type AdvancedHandlers, el, group, row, select } from "./advanced";
 
 const ORIGIN_LABEL: Record<TriggerView["origin"], string> = { generated: "generated", recipe: "recipe", custom: "custom" };
 
@@ -14,25 +15,78 @@ const CONFIDENCE_TITLE: Record<Confidence, string> = {
   unknown: "Unknown to the generator: the validator rejects it",
 };
 
-/** Sections whose trigger cards the user opened, kept across redraws. */
+/** Trigger cards the user opened, kept across redraws. */
 const openCards = new Set<string>();
+/** The recipe picked in the Add box, and the values typed for each recipe, kept across redraws. */
+let recipeId = RECIPES[0]!.id;
+const recipeValues = new Map<string, Record<string, ParamValue>>();
 
 export function triggerSection(views: readonly TriggerView[], picked: Vec2 | null, h: AdvancedHandlers): HTMLElement {
   const children: HTMLElement[] = [
     el("p", { class: "hint group-note" }, "What happens when. ✕ removes a trigger with its zone and the links to it."),
-    placeLine(picked, h),
+    addBox(picked, h),
   ];
   if (views.length === 0) children.push(el("p", { class: "hint group-note" }, "None."));
   for (const t of views) children.push(triggerCard(t, h));
   return group("triggers", `Triggers (${views.length})`, children);
 }
 
-/** Where new triggers go: the point picked on the preview, or wherever they place themselves. */
-function placeLine(picked: Vec2 | null, h: AdvancedHandlers): HTMLElement {
-  if (!picked) return el("p", { class: "hint group-note" }, "Click the preview to pick where new triggers go; otherwise they place themselves on the route.");
+/** Pick a recipe, fill in its few fields, add it (at the picked point, or wherever it fits). */
+function addBox(picked: Vec2 | null, h: AdvancedHandlers): HTMLElement {
+  const recipe = RECIPES.find((x) => x.id === recipeId) ?? RECIPES[0]!;
+  const values = recipeValues.get(recipe.id) ?? {};
+  recipeValues.set(recipe.id, values);
+
+  const groups = [...new Set(RECIPES.map((x) => x.group))].map((g) => ({
+    label: g,
+    ids: RECIPES.filter((x) => x.group === g).map((x) => ({ id: x.id, label: x.label })),
+  }));
+  const picker = select(groups, recipe.id, {}, (v) => {
+    recipeId = v;
+    h.redraw();
+  });
+  const add = el("button", { type: "button" }, "Add") as HTMLButtonElement;
+  add.addEventListener("click", () => h.addRecipe(recipe.id, { ...values }, `Added ${recipe.label.toLowerCase()}`));
+  const where = picked
+    ? el("span", {}, `at the picked point (${picked.x}, ${picked.y}) `, clearButton(h))
+    : el("span", {}, "where it fits on the route (or click the preview to pick a point)");
+
+  const box = el("div", { class: "recipe-box" },
+    row("Add", picker),
+    el("p", { class: "hint group-note" }, recipe.help),
+    ...recipe.params.map((p) => paramRow(recipe, p, values)),
+    el("div", { class: "recipe-add" }, add, el("span", { class: "hint" }, " ", where)),
+  );
+  return box;
+}
+
+function clearButton(h: AdvancedHandlers): HTMLElement {
   const clear = el("button", { type: "button", class: "icon", title: "Forget the picked point (Esc)" }, "clear") as HTMLButtonElement;
   clear.addEventListener("click", () => h.clearPick());
-  return el("p", { class: "hint group-note" }, `New triggers go at the picked point (${picked.x}, ${picked.y}). `, clear);
+  return clear;
+}
+
+/** One field of a recipe; changes are kept in `values` (not applied until Add). */
+function paramRow(recipe: Recipe, p: RecipeParam, values: Record<string, ParamValue>): HTMLElement {
+  const current = values[p.key] ?? p.default;
+  let control: HTMLElement;
+  if (p.kind === "bool") {
+    const box = el("input", { type: "checkbox" }) as HTMLInputElement;
+    box.checked = current === true;
+    box.addEventListener("change", () => (values[p.key] = box.checked));
+    control = el("span", { class: "check" }, box);
+  } else if (p.kind === "choice") {
+    control = select([{ label: p.label, ids: p.choices! }], String(current), {}, (v) => (values[p.key] = v));
+  } else {
+    const input = el("input", { value: String(current), ...(p.kind === "number" ? { inputmode: "decimal" } : { class: "wide" }) }) as HTMLInputElement;
+    input.addEventListener("change", () => {
+      if (p.kind === "number") values[p.key] = input.value.trim() === "" ? p.default : Number(input.value);
+      else values[p.key] = input.value;
+    });
+    control = input;
+  }
+  if (p.help) control.title = p.help;
+  return row(p.label, control);
 }
 
 function triggerCard(t: TriggerView, h: AdvancedHandlers): HTMLElement {

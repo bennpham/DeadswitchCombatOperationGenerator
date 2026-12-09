@@ -74,6 +74,7 @@ export function summaryLines(s: GenerateSummary): string[] {
     `  Pickups:  crates [${s.pickups.weaponCrates.join(", ")}], loose [${s.pickups.looseWeapons.join(", ")}], ` +
       `${s.pickups.ammoPacks} ammo packs, ${s.pickups.ammoCrates} ammo crate(s)`,
   );
+  if (s.handTriggers) lines.push(`  Scripted: ${s.handTriggers} trigger(s) added by hand (see the Advanced tab)`);
   if (s.edits) lines.push(`  Edited:   ${s.edits} hand edit(s) in the Advanced tab (the seed alone won't remake them)`);
   return lines;
 }

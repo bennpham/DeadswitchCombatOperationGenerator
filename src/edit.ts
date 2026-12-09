@@ -30,7 +30,7 @@ import { type EnemyRole, ENEMY_SKILL, type UnitContext, enemyBoss, enemyFields, 
 import { describeLoadout } from "./ops/loadout";
 import { type Trigger, isSpawnAction } from "./ops/triggers";
 import { STAGGER_MS } from "./ops/waves";
-import { type TriggerView, triggerViews } from "./triggers/view";
+import { type TriggerView, triggerOrigin, triggerViews } from "./triggers/view";
 
 // --- Choices -------------------------------------------------------------------
 
@@ -692,6 +692,9 @@ export function recountSummary(result: GenerateResult): GenerateSummary {
   s.ambushes = { zones: triggers(result).filter((t) => waveKind(t.id) === "ambush").length, soldiers: spawned("ambush") };
   s.waveJuggernauts = triggers(result).reduce((n, t) => n + t.actions.filter((a) => isSpawnAction(a) && isHeavyUnit(a.gameEvent)).length, 0);
   s.loadout = describeLoadout(player.loadout);
+  const hand = triggers(result).filter((t) => triggerOrigin(t.id) !== "generated").length;
+  if (hand) s.handTriggers = hand;
+  else delete s.handTriggers;
 
   // A hand-made mix of families (soldiers with zombies or chickens) gets its own briefing count,
   // since the faction's names ("militia soldiers") no longer fit every unit.
