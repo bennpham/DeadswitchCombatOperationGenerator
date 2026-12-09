@@ -104,6 +104,20 @@ const probes: { file: string; title: string; check: string[]; params: Partial<Ge
       "Shooting the enemy nearest the second spot shows 'That woke them up' and 3 soldiers come from out of sight (24/48 on a soldier).",
     ],
   },
+  {
+    file: "probe_trigger_random_event",
+    title: "Probe Random Event",
+    params: { mission: "hostage", faction: "militia", ambushes: 0, reinforcements: "off" },
+    edit: (r) => {
+      const zone = addRecipe(r, "random_event", {}, ahead(r, 700));
+      return addRecipe(zone, "random_event", { by: "box", outcome1: "supplies", outcome2: "nothing", outcome3: "none" }, ahead(r, 1400));
+    },
+    check: [
+      "Walking into the first zone shows 'You roll the dice...', then a second later one of: an ambush (3 soldiers), a supply crate on the floor, or 'nothing happens'.",
+      "Using the box further on rolls between a supply crate and nothing. Play it a few times: both outcomes come up ({randomInt} into a var, event 45 on its value).",
+      "Exactly one outcome happens each time, never two.",
+    ],
+  },
 ];
 
 for (const probe of probes) {

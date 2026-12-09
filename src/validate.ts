@@ -133,9 +133,10 @@ export function validateOperation(
   for (const t of triggers) {
     for (const a of t.actions ?? []) {
       if (!isSpawnAction(a)) continue;
-      if (NO_SPAWNS_MODES.includes(data.gameModeID)) err(`trigger ${t.id} spawns objects, but ${data.gameModeID} doesn't count spawned enemies (they would end it sooner)`);
-      else if (!SPAWN_TRIGGER_MODES.includes(data.gameModeID)) err(`trigger ${t.id} spawns objects, which ${data.gameModeID} isn't known to support`);
       const o = a.gameEvent as unknown as MapObject;
+      // Enemies only: a spawned supply crate doesn't change elimination's count.
+      if (NO_SPAWNS_MODES.includes(data.gameModeID) && o.team === 1) err(`trigger ${t.id} spawns enemies, but ${data.gameModeID} doesn't count spawned enemies (they would end it sooner)`);
+      else if (!SPAWN_TRIGGER_MODES.includes(data.gameModeID)) err(`trigger ${t.id} spawns objects, which ${data.gameModeID} isn't known to support`);
       for (const id of itemIds(o)) if (!isKnownItem(id)) err(`trigger ${t.id} spawns unknown item "${id}"`);
       for (const problem of creatureProblems(o)) err(`trigger ${t.id} spawns ${o.type}: ${problem}`);
       if ((o.type === "character" || o.type === "animal") && o.bBot === true && o.team !== 1) err(`trigger ${t.id} spawns a bot that isn't team 1`);

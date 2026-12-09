@@ -183,4 +183,16 @@ describe("recipes", () => {
     // Removing it leaves the enemy in place.
     expect(removeTrigger(hit, t2.id).envelope.data.map.objects.some((o) => o.id === t2.event.id)).toBe(true);
   });
+
+  it("a random event rolls a var and runs one outcome per number", () => {
+    const elim = gen({ seed: 11, mission: "elimination", faction: "militia" });
+    const after = add(elim, "random_event", { by: "box", outcome1: "supplies", outcome2: "nothing", outcome3: "none" });
+    valid(after);
+    const main = triggersOf(after).find((t) => t.id === "recipe_random_event_1")!;
+    expect(main.actions[1]!.gameEvent).toEqual({ eventId: 45, id: "recipe_random_event_1_roll", value: "{randomInt:1,2}" });
+    const outcomes = triggersOf(after).filter((t) => t.id.startsWith("recipe_random_event_1_outcome"));
+    expect(outcomes.map((t) => t.event.value)).toEqual([1, 2]);
+    expect(outcomes[0]!.actions[1]!.gameEvent).toMatchObject({ eventId: 21, type: "crate", crateType: "ammo" });
+    expect(() => add(elim, "random_event", { outcome2: "none", outcome3: "none", outcome1: "nothing" })).toThrow("at least 2 outcomes");
+  });
 });

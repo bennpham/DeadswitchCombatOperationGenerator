@@ -323,7 +323,71 @@ const shootTrigger: Recipe = {
   },
 };
 
-export const RECIPES: readonly Recipe[] = [messageZone, ambushZone, timedWave, interactSwitch, killCounter, shootTrigger];
+type Outcome = "none" | "nothing" | "ambush" | "supplies";
+const OUTCOMES: readonly { id: Outcome; label: string }[] = [
+  { id: "none", label: "(not used)" },
+  { id: "nothing", label: "Nothing happens" },
+  { id: "ambush", label: "Ambush" },
+  { id: "supplies", label: "Supply crate" },
+];
+const OUTCOME_MESSAGE: Record<Exclude<Outcome, "none">, string> = {
+  nothing: "[color=gray]...nothing happens.[/color]",
+  ambush: "[color=orange]Bad luck: ambush![/color]",
+  supplies: "[color=lime]Lucky: a supply crate dropped nearby![/color]",
+};
+const outcomeParam = (n: number, fallback: Outcome): RecipeParam => ({ key: `outcome${n}`, label: `Outcome ${n}`, kind: "choice", default: fallback, choices: OUTCOMES });
+const outcomesOf = (v: Record<string, ParamValue>) => [1, 2, 3, 4].map((n) => v[`outcome${n}`] as Outcome).filter((o) => o !== "none");
+
+const randomEvent: Recipe = {
+  id: "random_event",
+  label: "Random event",
+  help: "Walking into the zone (or using a box) rolls the dice: one of the outcomes happens, each as likely as the others.",
+  group: "Basics",
+  spawns: (v) => outcomesOf(v).includes("ambush"),
+  params: [
+    { key: "by", label: "Rolled by", kind: "choice", default: "zone", choices: [{ id: "zone", label: "Walking into a zone" }, { id: "box", label: "Using a box" }] },
+    { key: "message", label: "Message", kind: "text", default: "[color=yellow]You roll the dice...[/color]" },
+    outcomeParam(1, "ambush"),
+    outcomeParam(2, "supplies"),
+    outcomeParam(3, "nothing"),
+    outcomeParam(4, "none"),
+    ENEMIES_PARAM,
+    sizeParam(3),
+  ],
+  build({ r, ctx, spot, triggerId, sub, values }) {
+    const outcomes = outcomesOf(values);
+    if (outcomes.length < 2) throw new Error("A random event needs at least 2 outcomes");
+    if (values.by === "zone") addFloorZone(ctx, triggerId, spot.x, spot.surfaceY);
+    else {
+      const box = addAt(ctx, spot, "crate", FLOOR_OFFSET, { type: "obstacle", frame: "box_small", bGodMode: true, bRespawn: false, bInteractable: true, interactText: "Try your luck", interactTime: 1, uses: 1, interactTriggerId: triggerId, indicator: { text: "?" } }, "crate", "random event");
+      own(ctx, box.id, triggerId);
+    }
+    // Roll into a var; each outcome is a one-shot trigger on the var taking its number (event 45),
+    // so no condition operators are needed.
+    const roll = `${triggerId}_roll`;
+    ctx.triggers.push(manualTrigger(triggerId, [Act.message(String(values.message)), Act.setVar(roll, `{randomInt:1,${outcomes.length}}`, 1000)], { once: true }));
+    outcomes.forEach((outcome, i) => {
+      const actions: TriggerAction[] = [Act.message(OUTCOME_MESSAGE[outcome])];
+      if (outcome === "ambush") {
+        const spots = ambushSpawnSpots(ctx, { x: spot.x, y: spot.surfaceY }, 2);
+        if (spots.length === 0) throw new Error("No room for an ambush near there; pick a point with more floor around it");
+        actions.push(...waveActions(ctx, waveFaction(r, values.enemies!), spots, Number(values.size), "random event", 300));
+      }
+      if (outcome === "supplies") actions.push(spawnAt(ctx, spot, "crate", { type: "crate", crateType: "ammo" }, "supplies"));
+      ctx.triggers.push(onVarTrigger(sub(`outcome${i + 1}`), roll, i + 1, actions, { once: true }));
+    });
+  },
+};
+
+/** A spawn action for a (non-enemy) object standing on the spot, with its checked spawn point. */
+function spawnAt(ctx: BuildContext, spot: Spot, stand: keyof typeof FLOOR_OFFSET, fields: Record<string, unknown> & { type: string }, label: string): TriggerAction {
+  const offset = FLOOR_OFFSET[stand];
+  const point = { x: Math.round(spot.x), y: Math.round(spot.surfaceY - offset), floorIndex: spot.floor.index, offset, label };
+  ctx.spawnPoints.push(point);
+  return Act.spawn({ ...fields, position: { x: point.x, y: point.y } });
+}
+
+export const RECIPES: readonly Recipe[] = [messageZone, ambushZone, timedWave, interactSwitch, killCounter, shootTrigger, randomEvent];
 
 // --- Adding one ------------------------------------------------------------------
 

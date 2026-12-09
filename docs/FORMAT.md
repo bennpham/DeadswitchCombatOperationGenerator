@@ -422,7 +422,7 @@ Its trigger has `numExecutions:1` and `event:{eventId:null}` (manual). ✅ Confi
 
 **Hostage reinforcements** ✅ (generator, `src/ops/reinforcements.ts`; playtested 2026-12-05 in Northern Bulwark: the message showed and the wave spawned): each hostage gets `interactTriggerId:"trigger_hostage_<id>"` → a manual `numExecutions:1` trigger with a `25/3` message and a wave of `21` faction soldiers spawned off screen. Picking up a hostage fires its `interactTriggerId`, the same way using a crate does. `--reinforcements zone` uses a sensor zone around the hostage instead (also confirmed).
 
-**Spawns don't count in `op_elimination`** ✅: the count of enemies left is fixed at the start, and enemies spawned by triggers don't add to it, so killing them only ends the mission sooner (user playtest, 2026-12-07). The generator never spawns from triggers in elimination (`NO_SPAWNS_MODES`; the validator checks it).
+**Spawns don't count in `op_elimination`** ✅: the count of enemies left is fixed at the start, and enemies spawned by triggers don't add to it, so killing them only ends the mission sooner (user playtest, 2026-12-07). The generator never spawns enemies from triggers in elimination (`NO_SPAWNS_MODES`; the validator checks it). Spawning other things (a recipe's supply crate) is fine.
 
 **Ambush** (generator, `src/ops/ambushes.ts`; hostage, sabotage and assassination only): a sensor zone on a floor the player crosses, linked to a one-shot manual trigger with a `25/3` "Contact! Ambush!" message and a squad of `21` spawns 900–1500 px from the zone.
 
