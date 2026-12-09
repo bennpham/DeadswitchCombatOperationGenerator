@@ -29,6 +29,11 @@ export function manualTrigger(id: string, actions: TriggerAction[], opts: { once
   };
 }
 
+/** A trigger that runs once, when the match starts and the players have spawned. */
+export function matchStartTrigger(id: string, actions: TriggerAction[]): Trigger {
+  return { id, bDisabled: false, numExecutions: 1, event: head(EVENTS.matchStart), actions, conditions: [] };
+}
+
 /** A trigger that runs the first time the object with this id takes damage. */
 export function onDamagedTrigger(id: string, objectId: string, actions: TriggerAction[]): Trigger {
   return {

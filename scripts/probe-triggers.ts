@@ -52,6 +52,17 @@ const probes: { file: string; title: string; check: string[]; params: Partial<Ge
       "Neither zone fires a second time.",
     ],
   },
+  {
+    file: "probe_trigger_timed_wave",
+    title: "Probe Timed Waves",
+    params: { mission: "sabotage", faction: "militia", ambushes: 0, reinforcements: "off" },
+    edit: (r) => addRecipe(r, "timed_wave", { first: 20, waves: 3, every: 30, size: 2 }),
+    check: [
+      "20 s after the start, 'Enemy reinforcements inbound!' shows and 2 soldiers spawn deep in the map and come for you.",
+      "The same again at 50 s and 80 s (3 waves in all).",
+      "Match start (event 8) fires in op_bomb, not only in mission mode.",
+    ],
+  },
 ];
 
 for (const probe of probes) {

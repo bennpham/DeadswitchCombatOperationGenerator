@@ -12,7 +12,8 @@ import { type GenerateResult, NO_SPAWNS_MODES } from "../generate";
 import { nearestReachableSpot } from "../map/pick";
 import { Placer, type Spot } from "../map/placement";
 import { type BuildContext, depthWeight } from "../ops/context";
-import { Act, type Trigger, manualTrigger } from "../ops/triggers";
+import { spawnSafeRadius } from "../ops/enemies";
+import { Act, type Trigger, manualTrigger, matchStartTrigger } from "../ops/triggers";
 import { ambushSpawnSpots } from "../ops/ambushes";
 import { ZONE, addFloorZone, waveActions } from "../ops/waves";
 import { RECIPE_PREFIX } from "./view";
@@ -124,7 +125,42 @@ const ambushZone: Recipe = {
   },
 };
 
-export const RECIPES: readonly Recipe[] = [messageZone, ambushZone];
+const timedWave: Recipe = {
+  id: "timed_wave",
+  label: "Timed waves",
+  help: "Some time after the start, enemies spawn at the spot and come hunting; optionally again and again.",
+  group: "Enemies",
+  spawns: true,
+  params: [
+    ENEMIES_PARAM,
+    sizeParam(4),
+    { key: "first", label: "First after (s)", kind: "number", default: 60, min: 5, max: 3600, integer: true },
+    { key: "waves", label: "Waves", kind: "number", default: 1, min: 1, max: 20, integer: true },
+    { key: "every", label: "Then every (s)", kind: "number", default: 60, min: 10, max: 600, integer: true, help: "Time between waves, when there's more than one" },
+    { key: "message", label: "Message", kind: "text", default: "[color=orange]Enemy reinforcements inbound![/color]" },
+  ],
+  autoSpot: ({ ctx }) => {
+    // Deep in the map, well clear of the start, so the wave has to come to the players.
+    const start = { x: ctx.spawn.x, y: ctx.spawn.y };
+    return ctx.placer.place({ group: "recipe", awayFrom: [{ point: start, distance: spawnSafeRadius(ctx) * 1.5 }], weight: depthWeight(ctx) }) ?? routeSpot(ctx);
+  },
+  build({ r, ctx, spot, triggerId, values }) {
+    const faction = waveFaction(r, values.enemies!);
+    const last = Number(values.first) + (Number(values.waves) - 1) * Number(values.every);
+    const limit = r.summary.timeLimit * 60;
+    if (last >= limit) throw new Error(`The last wave would come at ${last} s, after the op's ${limit / 60} min time limit`);
+    const actions = [];
+    for (let w = 0; w < Number(values.waves); w++) {
+      const at = (Number(values.first) + w * Number(values.every)) * 1000;
+      actions.push(Act.message(String(values.message), at), ...waveActions(ctx, faction, [spot], Number(values.size), "timed wave", at));
+    }
+    // One spawn point however many waves (waveActions records it per wave).
+    ctx.spawnPoints.splice(0, ctx.spawnPoints.length, ...ctx.spawnPoints.filter((p, i, all) => all.findIndex((q) => q.x === p.x && q.y === p.y && q.label === p.label) === i));
+    ctx.triggers.push(matchStartTrigger(triggerId, actions));
+  },
+};
+
+export const RECIPES: readonly Recipe[] = [messageZone, ambushZone, timedWave];
 
 // --- Adding one ------------------------------------------------------------------
 

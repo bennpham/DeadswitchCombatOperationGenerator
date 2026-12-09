@@ -120,4 +120,18 @@ describe("recipes", () => {
     expect(advancedView(after).groups.find((g) => g.id === "trigger:recipe_ambush_zone_1")?.units).toHaveLength(5);
     expect(() => add(r, "ambush_zone", { size: 0 })).toThrow("How many must be 1-12");
   });
+
+  it("timed waves come at the start plus the given times, from one spawn point", () => {
+    const r = gen({ seed: 6, mission: "sabotage", faction: "spetsnaz", ambushes: 0 });
+    const after = add(r, "timed_wave", { first: 30, waves: 3, every: 45, size: 2 });
+    valid(after);
+    const t = triggersOf(after).find((x) => x.id === "recipe_timed_wave_1")!;
+    expect(t.event).toEqual({ eventId: 8 });
+    expect(t.numExecutions).toBe(1);
+    const messages = t.actions.filter((a) => a.gameEvent.eventId === 25).map((a) => a.delay);
+    expect(messages).toEqual([30000, 75000, 120000]);
+    expect(t.actions.filter((a) => a.gameEvent.eventId === 21)).toHaveLength(6);
+    expect(after.spawnPoints.length).toBe(r.spawnPoints.length + 1);
+    expect(() => add(r, "timed_wave", { first: 3000, waves: 1 })).toThrow(/time limit/);
+  });
 });
