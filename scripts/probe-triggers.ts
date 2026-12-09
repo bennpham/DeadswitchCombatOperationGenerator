@@ -239,7 +239,7 @@ const probes: { file: string; title: string; check: string[]; params: Partial<Ge
     ],
   },
   {
-    // The 🟡 enums asked for most: say which show, so FORMAT.md can mark them ✅.
+    // Enums that were 🟡 until this probe passed (2026-12-09): game started, tick, screen flash, fade in.
     file: "probe_trigger_unverified",
     title: "Probe Unverified Triggers",
     params: { mission: "hostage", faction: "militia", difficulty: 1, ambushes: 0, reinforcements: "off" },

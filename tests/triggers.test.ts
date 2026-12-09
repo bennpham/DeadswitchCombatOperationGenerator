@@ -370,7 +370,7 @@ describe("free-form trigger editor", () => {
   });
 
   it("an inferred event is allowed, and reported as a warning", () => {
-    const r = addTrigger(gen({ seed: 2, mission: "hostage" }), "tick");
+    const r = addTrigger(gen({ seed: 2, mission: "hostage" }), "pawnSpawned");
     valid(r);
     expect(triggerWarnings(r.envelope).some((w) => w.includes("custom_1"))).toBe(true);
     expect(triggerViews(r).find((v) => v.id === "custom_1")!.confidence).toBe("inferred");

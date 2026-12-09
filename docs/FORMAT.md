@@ -299,6 +299,7 @@ Seen in game (probe_trigger_links, 2026-12-09):
 
 - `numExecutions:1` means the trigger fires once. If it is missing or null, the trigger fires every time.
 - `conditions` are ANDed together. Operators: `==`, `!=`, `<=`, `===`. Presumably `<`, `>` and `>=` also work ❓.
+- **Conditions are checked when the trigger's own event fires it** (a kill, a tick, a var set: the stock patterns). **Action 41 skips them** (2026-12-09). Whether a link (`interactTriggerId`, a zone) checks them is untested ❓, so the builder doesn't rely on it: to gate a button or zone, set a var from it and check the var on a tick trigger.
 - `delay` is in **milliseconds**.
 - `"event":{"eventId":null}` makes a **manual trigger**. It runs only when something references it: a link field (§3.5), action 41, or a cinematic step.
 - Built-in global triggers can be referenced without defining them, for example `universal_create_fort`.
@@ -313,8 +314,8 @@ The numbers are the game's `GameEvent` enum. Their names are not in the files; t
 | null | | | Manual trigger: runs only when referenced | ✅ |
 | 3 | | | Unknown. A community map (slot machine, 2026-12-09) uses `{eventId:3,slotCheck:true}` as both an event and an action to chain triggers; no stock op does, so it probably never fires. Use action 41 to run a trigger | ❓ |
 | 4 | | | Init, before start. Sets vars and weather | ✅ |
-| 5 | | | Periodic tick (~1 s). Gate it with conditions | 🟡 |
-| 7 | | | Game started, before players spawn (used for `bDisableSpawn` intros) | 🟡 |
+| 5 | | | Periodic tick (~1 s). Gate it with conditions. Ran in game (probe_trigger_unverified, 2026-12-09) | ✅ |
+| 7 | | | Game started, before players spawn (used for `bDisableSpawn` intros). A var it set was read at match start (2026-12-09) | ✅ |
 | 8 | | | Match start: players spawned. `trigger_start` | ✅ |
 | 15 | 28 | `id`, `bComplete:true` | Objective `id` completed | ✅ |
 | 19 | 23 | | Player pawn spawned (`{event.id}` is the pawn) | 🟡 |
@@ -358,14 +359,14 @@ The numbers are the game's `GameEvent` enum. Their names are not in the files; t
 | 25 | 8 / 9 | `value` / none | Camera zoom / reset camera | ✅ |
 | 25 | 10 | `key`, `rate`, `volume` | Play a UI sound | ✅ |
 | 25 | 11 | `key` | Change the music | ✅ |
-| 25 | 12 | `duration` | Fade in | 🟡 |
+| 25 | 12 | `duration` | Fade in (seen 2026-12-09) | ✅ |
 | 25 | 14 | `key` | Announcer line | 🟡 |
 | 25 | 15 | `duration`, `intensity`, `bForce` | Camera shake | ✅ |
-| 25 | 16 | `duration`, `bForce` | Screen flash | 🟡 |
+| 25 | 16 | `duration`, `bForce` | Screen flash, white (seen 2026-12-09) | ✅ |
 | 25 | 20 / 25 | | Unknown | ❓ |
 | 35 | | `value`, `alpha` | Screen filter (0 clears it) | 🟡 |
 | 38 | | `value` (`rain`, `snow`), `intensity` | Set the weather | ✅ |
-| 41 | | `id` | Run a trigger | ✅ |
+| 41 | | `id` | Run a trigger. **Its conditions are not checked**: a run trigger with a false condition ran anyway (probe_trigger_freeform, 2026-12-09) | ✅ |
 | 42 | | `cinematic{bResetCameraStart,bResetCameraEnd,actions[]}` | Cinematic or dialog sequence | ✅ |
 | 44 | | | Spawn the players (after `15/30` when `bDisableSpawn` is on) | 🟡 |
 | **45** | | `id`, `value` | **Set a variable** | ✅ |

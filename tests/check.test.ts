@@ -52,7 +52,7 @@ describe("trigger checks", () => {
   });
 
   it("allows inferred enums with a warning", () => {
-    const r = withTriggers(trig("tick", { eventId: 5 }, [{ delay: 0, gameEvent: { eventId: 25, type: 16, duration: 200 } }]));
+    const r = withTriggers(trig("spawned", { eventId: 19, type: 23 }, [{ delay: 0, gameEvent: { eventId: 25, type: 14, key: "go" } }]));
     expect(errorsOf(r)).toEqual([]);
     expect(triggerWarnings(r.envelope)).toHaveLength(2);
   });

@@ -70,7 +70,7 @@ export const Act = {
   setVar(name: string, value: number | string, delay = 0): TriggerAction {
     return { delay, gameEvent: { eventId: ACTIONS.setVar.eventId, id: name, value } };
   },
-  /** Run another trigger (its conditions still apply). */
+  /** Run another trigger. The game doesn't check its conditions (FORMAT.md §4): gate with a tick trigger instead. */
   run(triggerId: string, delay = 0): TriggerAction {
     return { delay, gameEvent: { eventId: ACTIONS.runTrigger.eventId, id: triggerId } };
   },
