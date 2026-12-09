@@ -63,10 +63,31 @@ const probes: { file: string; title: string; check: string[]; params: Partial<Ge
       "Match start (event 8) fires in op_bomb, not only in mission mode.",
     ],
   },
+  {
+    file: "probe_trigger_switch",
+    title: "Probe Switches",
+    params: { mission: "hostage", faction: "militia", ambushes: 0, reinforcements: "off" },
+    edit: (r) => {
+      const door = addRecipe(r, "switch", { label: "Door control", effect: "door", message: "[color=yellow]Door unlocked.[/color]" }, ahead(r, 600));
+      return addRecipe(door, "switch", { label: "Fuse box", effect: "lights", time: 3, message: "[color=red]Lights out.[/color]" }, ahead(r, 1200));
+    },
+    check: [
+      "A small box labelled 'Door control' sits on the floor ahead (not floating, not sunk). Holding use on it for 2 s shows 'Door unlocked.' and opens the nearest door.",
+      "Further on, 'Fuse box' takes 3 s to use, shows 'Lights out.' in red, and the map's lights go dark.",
+      "Neither box can be used twice, and shooting them doesn't break them.",
+    ],
+  },
 ];
 
 for (const probe of probes) {
-  const r = probe.edit(generateOperation({ ...common, difficulty: 3, ...probe.params }));
+  let r: GenerateResult;
+  try {
+    r = probe.edit(generateOperation({ ...common, difficulty: 3, ...probe.params }));
+  } catch (err) {
+    console.error(`${probe.file}: ${(err as Error).message} (try another map)`);
+    process.exitCode = 1;
+    continue;
+  }
   r.envelope.data.name = probe.title;
   const errors = validateOperation(r.envelope, r.analysis, r.placements, r.spawnPoints);
   if (errors.length > 0) {

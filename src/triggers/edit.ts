@@ -4,6 +4,10 @@
 import { cloneResult, dropTrigger, finish, pruneSpawnPoints, triggers } from "../edit";
 import type { GenerateResult } from "../generate";
 import { findAction } from "./catalog";
+import { triggerOrigin } from "./view";
+
+/** Fields that link an object to a trigger (FORMAT.md §3.5). */
+const LINK_KEYS = ["interactTriggerId", "playerCollideTriggerId", "killedTriggerId", "tickTriggerId"] as const;
 
 /**
  * Take a trigger out, with what only it used: its sensor zones, the links to it, the actions in
@@ -12,6 +16,12 @@ import { findAction } from "./catalog";
 export function removeTrigger(result: GenerateResult, id: string): GenerateResult {
   const r = cloneResult(result);
   if (!triggers(r).some((t) => t.id === id)) throw new Error(`No trigger "${id}"`);
+  // A recipe made its linked objects (switch boxes, zones) for itself: they go with it. The
+  // generator's (hostages, bomb targets) stay, just unlinked.
+  if (triggerOrigin(id) === "recipe") {
+    const map = r.envelope.data.map;
+    map.objects = map.objects.filter((o) => !LINK_KEYS.some((k) => o[k] === id));
+  }
   dropTrigger(r, id);
   for (const t of triggers(r)) {
     t.actions = t.actions.filter((a) => {

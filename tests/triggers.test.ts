@@ -134,4 +134,17 @@ describe("recipes", () => {
     expect(after.spawnPoints.length).toBe(r.spawnPoints.length + 1);
     expect(() => add(r, "timed_wave", { first: 3000, waves: 1 })).toThrow(/time limit/);
   });
+
+  it("a switch is a usable box on the floor that runs its trigger once", () => {
+    const r = gen({ seed: 8, mission: "hostage", faction: "militia" });
+    const after = add(r, "switch", { label: "Generator", effect: "lights", time: 3 });
+    valid(after);
+    const box = after.envelope.data.map.objects.find((o) => o.interactTriggerId === "recipe_switch_1")!;
+    expect(box).toMatchObject({ type: "obstacle", bInteractable: true, interactText: "Generator", interactTime: 3, uses: 1 });
+    expect(after.placements.some((p) => p.id === box.id)).toBe(true);
+    const t = triggersOf(after).find((x) => x.id === "recipe_switch_1")!;
+    expect(t.actions.filter((a) => a.gameEvent.eventId === 23).map((a) => a.gameEvent.query)).toEqual([{ frame: "light" }, { frame: "lightbulb" }]);
+    const removed = removeTrigger(after, t.id);
+    expect(removed.placements.some((p) => p.id === box.id)).toBe(false);
+  });
 });

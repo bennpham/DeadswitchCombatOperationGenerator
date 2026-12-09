@@ -11,9 +11,11 @@ import { cloneResult, editContext, finish } from "../edit";
 import { type GenerateResult, NO_SPAWNS_MODES } from "../generate";
 import { nearestReachableSpot } from "../map/pick";
 import { Placer, type Spot } from "../map/placement";
-import { type BuildContext, depthWeight } from "../ops/context";
+import { FLOOR_OFFSET } from "../catalog/offsets";
+import { type BuildContext, addAt, depthWeight } from "../ops/context";
 import { spawnSafeRadius } from "../ops/enemies";
-import { Act, type Trigger, manualTrigger, matchStartTrigger } from "../ops/triggers";
+import { Act, type Trigger, type TriggerAction, manualTrigger, matchStartTrigger } from "../ops/triggers";
+import { ACTIONS, head } from "./catalog";
 import { ambushSpawnSpots } from "../ops/ambushes";
 import { ZONE, addFloorZone, waveActions } from "../ops/waves";
 import { RECIPE_PREFIX } from "./view";
@@ -160,7 +162,74 @@ const timedWave: Recipe = {
   },
 };
 
-export const RECIPES: readonly Recipe[] = [messageZone, ambushZone, timedWave];
+/** How far (px) from the switch a door may be and still count as "the nearest door". */
+const DOOR_RANGE = 2500;
+
+const interactSwitch: Recipe = {
+  id: "switch",
+  label: "Switch (use an object)",
+  help: "Places a box players can use (hold the use key). Using it shows a message and can open the nearest door or cut the lights.",
+  group: "Basics",
+  params: [
+    { key: "label", label: "Label", kind: "text", default: "Power switch", help: "Shown over the object and in the use prompt" },
+    {
+      key: "effect",
+      label: "Also",
+      kind: "choice",
+      default: "none",
+      choices: [
+        { id: "none", label: "Nothing else" },
+        { id: "door", label: "Open the nearest door" },
+        { id: "lights", label: "Cut the lights" },
+      ],
+    },
+    { key: "time", label: "Hold for (s)", kind: "number", default: 2, min: 0, max: 30 },
+    { key: "message", label: "Message", kind: "text", default: "[color=yellow]Switch thrown.[/color]" },
+  ],
+  build({ r, ctx, spot, triggerId, values }) {
+    const label = String(values.label);
+    const box = addAt(
+      ctx,
+      spot,
+      "crate",
+      FLOOR_OFFSET,
+      {
+        type: "obstacle",
+        frame: "box_small",
+        bGodMode: true,
+        bRespawn: false,
+        // The interact fields of the stock interact objectives (FORMAT.md §3.5).
+        bInteractable: true,
+        interactText: label,
+        interactTime: Number(values.time),
+        uses: 1,
+        interactTriggerId: triggerId,
+        indicator: { text: label },
+      },
+      "crate",
+      label,
+    );
+    const actions: TriggerAction[] = [Act.message(String(values.message))];
+    if (values.effect === "door") {
+      const doors = r.envelope.data.map.objects
+        .filter((o) => o.type === "door")
+        .map((o) => ({ o, d: Math.hypot(o.position.x - box.position.x, o.position.y - box.position.y) }))
+        .filter(({ d }) => d <= DOOR_RANGE)
+        .sort((a, b) => a.d - b.d);
+      if (!doors[0]) throw new Error(`No door within ${DOOR_RANGE} px of there`);
+      actions.push({ delay: 0, gameEvent: { ...head(ACTIONS.openDoor), id: doors[0].o.id } as TriggerAction["gameEvent"] });
+    }
+    if (values.effect === "lights") {
+      // Every light and light bulb off, as op_power_outage's outage does.
+      for (const frame of ["light", "lightbulb"]) {
+        actions.push({ delay: 0, gameEvent: { ...head(ACTIONS.setProperties), query: { frame }, data: { intensity: 0 } } as TriggerAction["gameEvent"] });
+      }
+    }
+    ctx.triggers.push(manualTrigger(triggerId, actions, { once: true }));
+  },
+};
+
+export const RECIPES: readonly Recipe[] = [messageZone, ambushZone, timedWave, interactSwitch];
 
 // --- Adding one ------------------------------------------------------------------
 
