@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { analyzeMap } from "../src/map/analyze";
+import { analyzeMap, yAt } from "../src/map/analyze";
+import { nearestReachableSpot } from "../src/map/pick";
 import { dropMap, testMap } from "./fixtures";
 
 function floorsOf(withLadder: boolean) {
@@ -52,5 +53,18 @@ describe("analyzeMap", () => {
     expect(a.reachable.has(low.index)).toBe(true);
     expect(a.canReturn.has(low.index)).toBe(false);
     expect(a.canReturn.has(high.index)).toBe(true);
+  });
+});
+
+describe("nearestReachableSpot", () => {
+  it("snaps a point to the closest reachable floor, away from its ends", () => {
+    const map = testMap();
+    const a = analyzeMap(map, map.teamSpawns[0]);
+    const floor = a.floors.find((f) => a.reachable.has(f.index))!;
+    const spot = nearestReachableSpot(a, { x: floor.x1 - 500, y: floor.y1 - 10 })!;
+    expect(a.reachable.has(spot.floor.index)).toBe(true);
+    expect(spot.surfaceY).toBeCloseTo(yAt(spot.floor, spot.x));
+    expect(spot.x).toBeGreaterThanOrEqual(spot.floor.x1 + 24);
+    expect(nearestReachableSpot(a, { x: 0, y: -100000 }, 50)).toBeNull();
   });
 });

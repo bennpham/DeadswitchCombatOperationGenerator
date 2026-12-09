@@ -26,6 +26,8 @@ export interface AdvancedHandlers {
   remove(ref: UnitRef, what: string): void;
   duplicate(ref: UnitRef, what: string): void;
   removeTrigger(id: string, what: string): void;
+  /** Forget the point picked on the preview. */
+  clearPick(): void;
   /** Scroll the preview to a map point. */
   locate(p: Vec2): void;
 }
@@ -56,7 +58,7 @@ const KIND_LABEL: Record<UnitView["kind"], string> = {
   ally: "ally",
 };
 
-export function renderAdvanced(root: HTMLElement, view: AdvancedView | null, h: AdvancedHandlers): void {
+export function renderAdvanced(root: HTMLElement, view: AdvancedView | null, picked: Vec2 | null, h: AdvancedHandlers): void {
   if (!view) {
     root.replaceChildren(el("p", { class: "hint" }, "Generate an operation first. Its player loadout, enemies, VIP, waves and allies show up here to edit."));
     return;
@@ -75,7 +77,7 @@ export function renderAdvanced(root: HTMLElement, view: AdvancedView | null, h: 
       ]);
       return section;
     }),
-    triggerSection(view.triggers, h),
+    triggerSection(view.triggers, picked, h),
   );
 }
 

@@ -1,6 +1,7 @@
 // The Advanced tab's Triggers section: the op's scripting in plain words. Each trigger shows when
 // it fires, its conditions and its actions; enums not yet proven in game carry a mark.
 
+import type { Vec2 } from "../../src/core/types";
 import { CONFIDENCE_MARK, type Confidence } from "../../src/triggers/catalog";
 import type { TriggerView } from "../../src/triggers/view";
 import { type AdvancedHandlers, el, group } from "./advanced";
@@ -16,13 +17,22 @@ const CONFIDENCE_TITLE: Record<Confidence, string> = {
 /** Sections whose trigger cards the user opened, kept across redraws. */
 const openCards = new Set<string>();
 
-export function triggerSection(views: readonly TriggerView[], h: AdvancedHandlers): HTMLElement {
+export function triggerSection(views: readonly TriggerView[], picked: Vec2 | null, h: AdvancedHandlers): HTMLElement {
   const children: HTMLElement[] = [
     el("p", { class: "hint group-note" }, "What happens when. ✕ removes a trigger with its zone and the links to it."),
+    placeLine(picked, h),
   ];
   if (views.length === 0) children.push(el("p", { class: "hint group-note" }, "None."));
   for (const t of views) children.push(triggerCard(t, h));
   return group("triggers", `Triggers (${views.length})`, children);
+}
+
+/** Where new triggers go: the point picked on the preview, or wherever they place themselves. */
+function placeLine(picked: Vec2 | null, h: AdvancedHandlers): HTMLElement {
+  if (!picked) return el("p", { class: "hint group-note" }, "Click the preview to pick where new triggers go; otherwise they place themselves on the route.");
+  const clear = el("button", { type: "button", class: "icon", title: "Forget the picked point (Esc)" }, "clear") as HTMLButtonElement;
+  clear.addEventListener("click", () => h.clearPick());
+  return el("p", { class: "hint group-note" }, `New triggers go at the picked point (${picked.x}, ${picked.y}). `, clear);
 }
 
 function triggerCard(t: TriggerView, h: AdvancedHandlers): HTMLElement {

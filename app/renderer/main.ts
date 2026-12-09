@@ -10,6 +10,7 @@ import { type GenerateResult, generateOperation } from "../../src/generate";
 import { MAX_AMBUSHES } from "../../src/ops/ambushes";
 import { OPTION_CHOICES, OPTION_DEFAULTS, type OptionKey, type OptionValues, cliCommand, mapForSeed, parseOptions } from "../../src/options";
 import { renderSvg } from "../../src/preview/svg";
+import { nearestReachableSpot } from "../../src/map/pick";
 import { removeTrigger } from "../../src/triggers/edit";
 import { triggerWarnings, validateOperation } from "../../src/validate";
 import type { GameInfo, MapEntry, RendererApi } from "../shared/ipc";
@@ -68,6 +69,10 @@ let original: GenerateResult | null = null;
 let undoStack: GenerateResult[] = [];
 /** The result last saved as an op file (so Generate only asks when edits would be lost). */
 let savedResult: GenerateResult | null = null;
+/** A floor point picked on the preview (Advanced tab), where new triggers go. */
+let picked: { x: number; y: number } | null = null;
+/** How far (map px) from a reachable floor a click on the preview may land. */
+const PICK_RANGE = 600;
 
 void start();
 
@@ -102,7 +107,9 @@ async function start(): Promise<void> {
   $("revert").addEventListener("click", () => {
     if (original && last && last.result !== original) applyEdit(() => original!, "Reverted to the op as generated");
   });
+  preview.addEventListener("click", (e) => pickAt(e));
   document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && picked) setPicked(null);
     const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement || e.target instanceof HTMLTextAreaElement;
     if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === "z" && !typing && undoStack.length > 0) {
       e.preventDefault();
@@ -209,6 +216,7 @@ async function run(confirmed = false): Promise<void> {
     const errors = validateOperation(result.envelope, result.analysis, result.placements, result.spawnPoints);
     undoStack = [];
     savedResult = null;
+    picked = null;
     if (errors.length > 0) {
       display(result, options, false);
       last = null;
@@ -239,6 +247,7 @@ function display(result: GenerateResult, options: OptionValues, keepView: boolea
   });
   const { scrollLeft, scrollTop } = preview;
   preview.innerHTML = svg;
+  drawPicked(result.envelope.data.map.bounds);
   applyZoom();
   if (keepView) {
     preview.scrollLeft = scrollLeft;
@@ -285,12 +294,13 @@ function drawAdvanced(): void {
   const edits = last?.result.summary.edits ?? 0;
   $("edits-badge").textContent = edits ? `● ${edits}` : "";
   $("tab-advanced").title = edits ? `${edits} hand edit(s)` : "What was rolled, unit by unit, to hand-edit";
-  renderAdvanced($("advanced"), last ? advancedView(last.result) : null, {
+  renderAdvanced($("advanced"), last ? advancedView(last.result) : null, picked, {
     player: (patch) => applyEdit((r) => editPlayer(r, patch), "Player loadout changed"),
     unit: (ref, patch, what) => applyEdit((r) => editUnit(r, ref, patch), what),
     remove: (ref, what) => applyEdit((r) => removeUnit(r, ref), what),
     duplicate: (ref, what) => applyEdit((r) => duplicateUnit(r, ref), what),
     removeTrigger: (id, what) => applyEdit((r) => removeTrigger(r, id), what),
+    clearPick: () => setPicked(null),
     locate: (p) => {
       if (last) centerOn(last.result.envelope.data.map.bounds, p);
     },
@@ -301,6 +311,7 @@ function showTab(tab: "basic" | "advanced"): void {
   const advanced = tab === "advanced";
   form.hidden = advanced;
   $("advanced").hidden = !advanced;
+  preview.classList.toggle("pick", advanced);
   $("main").classList.toggle("wide", advanced);
   $("tab-basic").classList.toggle("active", !advanced);
   $("tab-advanced").classList.toggle("active", advanced);
@@ -461,6 +472,53 @@ function applyZoom(): void {
     svg.style.width = `${w * Number(zoom)}px`;
     svg.style.height = `${h * Number(zoom)}px`;
   }
+}
+
+/**
+ * On the Advanced tab, a click on the preview picks the reachable floor point nearest to it: new
+ * triggers (recipes) go there.
+ */
+function pickAt(e: MouseEvent): void {
+  const svg = preview.querySelector("svg");
+  if (!last || !svg || $("advanced").hidden) return;
+  const { bounds } = last.result.envelope.data.map;
+  const box = svg.getBoundingClientRect();
+  const k = box.width / bounds.width;
+  const p = { x: (e.clientX - box.left) / k - bounds.width / 2, y: (e.clientY - box.top) / k - bounds.height / 2 };
+  const spot = nearestReachableSpot(last.result.analysis, p, PICK_RANGE);
+  if (!spot) return setStatus("No floor a player can reach near there. Click closer to a green line.", "error");
+  setPicked({ x: Math.round(spot.x), y: Math.round(spot.surfaceY) });
+  setStatus(`Picked a floor point at (${picked!.x}, ${picked!.y}). New triggers go there; Esc clears it.`, "ok");
+}
+
+function setPicked(p: { x: number; y: number } | null): void {
+  picked = p;
+  if (last) drawPicked(last.result.envelope.data.map.bounds);
+  drawAdvanced();
+}
+
+/** The picked point as a cross on the preview. */
+function drawPicked(bounds: { width: number; height: number }): void {
+  const svg = preview.querySelector("svg");
+  svg?.querySelector("#picked")?.remove();
+  if (!svg || !picked) return;
+  const k = Number(svg.getAttribute("width")) / bounds.width;
+  const x = (picked.x + bounds.width / 2) * k;
+  const y = (picked.y + bounds.height / 2) * k;
+  const ns = "http://www.w3.org/2000/svg";
+  const g = document.createElementNS(ns, "g");
+  g.id = "picked";
+  for (const [x1, y1, x2, y2] of [[x - 9, y, x + 9, y], [x, y - 9, x, y + 9]]) {
+    const line = document.createElementNS(ns, "line");
+    for (const [a, v] of Object.entries({ x1, y1, x2, y2 })) line.setAttribute(a, String(v));
+    line.setAttribute("stroke", "#00e5ff");
+    line.setAttribute("stroke-width", "2.5");
+    g.append(line);
+  }
+  const ring = document.createElementNS(ns, "circle");
+  for (const [a, v] of Object.entries({ cx: x, cy: y, r: 6, fill: "none", stroke: "#00e5ff", "stroke-width": 2 })) ring.setAttribute(a, String(v));
+  g.append(ring);
+  svg.append(g);
 }
 
 /** Scroll the preview so a map point (origin at the map centre) is in the middle of the view. */
