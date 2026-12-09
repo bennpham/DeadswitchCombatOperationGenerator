@@ -1,29 +1,7 @@
 // Typed builders for map.triggers. Templates use these, never raw eventId numbers.
-// Only enums marked ✅ in docs/FORMAT.md §4 belong here.
+// The numbers come from src/triggers/catalog.ts; the generator's templates use only ✅ ones.
 
-/** Trigger events (what fires a trigger). */
-const EVENT = {
-  /** Fired only through a link: interactTriggerId, playerCollideTriggerId, action RunTrigger. */
-  manual: null,
-  /** Something happened to an object; the sub-type says what (OBJECT_EVENT). */
-  object: 24,
-} as const;
-
-/** Sub-types of EVENT.object (FORMAT.md §4.1). */
-const OBJECT_EVENT = {
-  damaged: 48,
-} as const;
-
-/** Trigger actions (gameEvent.eventId). */
-const ACTION = {
-  createObject: 21,
-  clientEvent: 25,
-} as const;
-
-/** clientEvent sub-types. */
-const CLIENT = {
-  displayMessage: 3,
-} as const;
+import { ACTIONS, EVENTS, head } from "../triggers/catalog";
 
 export interface TriggerAction {
   delay: number;
@@ -45,7 +23,7 @@ export function manualTrigger(id: string, actions: TriggerAction[], opts: { once
     id,
     bDisabled: false,
     ...(opts.once ? { numExecutions: 1 } : {}),
-    event: { eventId: EVENT.manual },
+    event: { eventId: EVENTS.manual.eventId },
     actions,
     conditions: [],
   };
@@ -57,7 +35,7 @@ export function onDamagedTrigger(id: string, objectId: string, actions: TriggerA
     id,
     bDisabled: false,
     numExecutions: 1,
-    event: { eventId: EVENT.object, type: OBJECT_EVENT.damaged, id: objectId },
+    event: { ...head(EVENTS.objectDamaged), id: objectId },
     actions,
     conditions: [],
   };
@@ -66,17 +44,17 @@ export function onDamagedTrigger(id: string, objectId: string, actions: TriggerA
 export const Act = {
   /** Spawn an object; `fields` is a full object definition (type, team, position, ...). */
   spawn(fields: Record<string, unknown> & { type: string }, delay = 0): TriggerAction {
-    return { delay, gameEvent: { eventId: ACTION.createObject, ...fields } };
+    return { delay, gameEvent: { eventId: ACTIONS.createObject.eventId, ...fields } };
   },
   /** On-screen message to everyone. BBCode like [color=yellow]..[/color] works. */
   message(text: string, delay = 0): TriggerAction {
-    return { delay, gameEvent: { eventId: ACTION.clientEvent, type: CLIENT.displayMessage, message: text } };
+    return { delay, gameEvent: { eventId: ACTIONS.message.eventId, type: ACTIONS.message.type, message: text } };
   },
 };
 
 /** True for an action that spawns an object (so the validator can check what it spawns). */
 export function isSpawnAction(a: TriggerAction): boolean {
-  return a.gameEvent.eventId === ACTION.createObject;
+  return a.gameEvent.eventId === ACTIONS.createObject.eventId;
 }
 
 /**
