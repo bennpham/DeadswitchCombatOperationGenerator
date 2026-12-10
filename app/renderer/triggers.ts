@@ -74,7 +74,7 @@ function modeLine(mode: GameModeId, h: AdvancedHandlers): HTMLElement {
   }
   const convert = el("button", { type: "button", class: "icon", title: "Switch to the editor's Mission mode: the built-in goal no longer ends it, only triggers do. Starts with a win when every enemy is dead. Undo turns it back." }, "Make it a scripted mission") as HTMLButtonElement;
   convert.addEventListener("click", () => h.convertToMission());
-  return el("p", { class: "hint group-note" }, `Game mode: ${mode} (the game's own goal). `, convert);
+  return el("p", { class: "hint group-note mode-line" }, `Game mode: ${mode} (the game's own goal). `, convert);
 }
 
 /** A scripted mission's objectives in order, to move or remove. */
@@ -141,7 +141,8 @@ function addBox(mode: GameModeId, picked: Vec2 | null, h: AdvancedHandlers): HTM
     ? el("span", {}, `at the picked point (${picked.x}, ${picked.y}) `, clearButton(h))
     : el("span", {}, "where it fits on the route (or click the preview to pick a point)");
 
-  const box = el("div", { class: "recipe-box" },
+  const box = el("div", { class: "recipe-box add-section" },
+    el("p", { class: "box-title" }, "Add from a recipe"),
     row("Recipe", picker),
     el("p", { class: "hint group-note" }, recipe.help),
     ...recipe.params.map((p) => paramRow(recipe, p, values)),
@@ -160,7 +161,7 @@ function newTriggerLine(views: TriggerView[], h: AdvancedHandlers): HTMLElement 
     openCards.add(`custom_${n}`);
     h.addTrigger(`Added trigger custom_${n}`);
   });
-  return el("p", { class: "hint group-note" }, add, " Or write one by hand: pick its event and conditions in its card.");
+  return el("p", { class: "hint group-note add-section" }, add, " Or write one by hand: pick its event and conditions in its card.");
 }
 
 /** Paste triggers from another op or map: checked, and refused with the reasons if they'd break it. */
@@ -181,7 +182,7 @@ function pasteBox(h: AdvancedHandlers): HTMLElement {
     pasteText = "";
     h.redraw();
   });
-  const box = el("details", { class: "recipe-box" }) as HTMLDetailsElement;
+  const box = el("details", { class: "recipe-box add-section" }) as HTMLDetailsElement;
   box.open = pasteText !== "";
   box.append(
     el("summary", { class: "trigger-label" }, "Paste triggers"),
