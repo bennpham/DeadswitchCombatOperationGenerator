@@ -279,6 +279,32 @@ const probes: { file: string; title: string; check: string[]; params: Partial<Ge
     ],
   },
   {
+    // Does using an object check its trigger's conditions? Zone links do, action 41 doesn't (FORMAT.md §4).
+    file: "probe_trigger_interact_conditions",
+    title: "Probe Button Conditions",
+    // No allies: they press buttons too.
+    params: { mission: "hostage", faction: "militia", difficulty: 1, allies: 0, ambushes: 0, reinforcements: "off" },
+    edit: (r) => {
+      // custom_1: phase = 1 at the start.
+      r = addTrigger(r);
+      r = addAction(r, "custom_1", "setVar", { id: "phase", value: "1" });
+      // custom_2: a button whose trigger needs phase == 2 (false). Runs every time, so the button stays usable.
+      r = addTrigger(r, "manual");
+      r = editTrigger(r, "custom_2", { once: false, conditions: [{ target: "{vars.phase}", operator: "==", value: "2" }] });
+      r = addAction(r, "custom_2", "message", { message: "[color=red]The button skipped my condition[/color]" });
+      r = placeLinked(r, "custom_2", "button", ahead(r, 400), "Test A");
+      // custom_3: the control, a button whose trigger needs phase == 1 (true).
+      r = addTrigger(r, "manual");
+      r = editTrigger(r, "custom_3", { once: false, conditions: [{ target: "{vars.phase}", operator: "==", value: "1" }] });
+      r = addAction(r, "custom_3", "message", { message: "[color=lime]Button B: my condition held (phase is {vars.phase})[/color]" });
+      return placeLinked(r, "custom_3", "button", ahead(r, 800), "Test B");
+    },
+    check: [
+      "A few steps ahead, use the 'Test A' box (a couple of times). NOTHING should show. A red 'The button skipped my condition' means interact links skip conditions, like action 41.",
+      "Further on, use the 'Test B' box: a green 'Button B: my condition held (phase is 1)' each time. Nothing here means the buttons or the var are broken, so Test A tells us nothing.",
+    ],
+  },
+  {
     // Enums that were 🟡 until this probe passed (2026-12-09): game started, tick, screen flash, fade in.
     file: "probe_trigger_unverified",
     title: "Probe Unverified Triggers",
