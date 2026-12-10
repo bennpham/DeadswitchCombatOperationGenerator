@@ -293,8 +293,8 @@ function triggerEditor(t: TriggerView, h: AdvancedHandlers): HTMLElement {
   const usable = EVENT_LIST.filter((e) => e.confidence !== "unknown");
   const eventPicker = select(
     [
-      { label: "Proven in game", ids: usable.filter((e) => e.confidence === "verified").map((e) => ({ id: e.key, label: e.label })) },
-      { label: "Unverified (playtest it)", ids: usable.filter((e) => e.confidence === "inferred").map((e) => ({ id: e.key, label: `${e.label} 🟡` })) },
+      { label: "Proven in game", ids: byLabel(usable.filter((e) => e.confidence === "verified")).map((e) => ({ id: e.key, label: e.label })) },
+      { label: "Unverified (playtest it)", ids: byLabel(usable.filter((e) => e.confidence === "inferred")).map((e) => ({ id: e.key, label: `${e.label} 🟡` })) },
     ],
     d.event,
     t.eventKey ? {} : { empty: "Unknown event: pick one" },
@@ -305,8 +305,8 @@ function triggerEditor(t: TriggerView, h: AdvancedHandlers): HTMLElement {
     },
   );
 
-  const once = select([{ label: "Runs", ids: [{ id: "once", label: "the first time only" }, { id: "always", label: "every time" }] }], t.once ? "once" : "always", {}, (v) =>
-    h.editTrigger(t.id, { once: v === "once" }, `${t.id} now runs ${v === "once" ? "once" : "every time"}`),
+  const once = select([{ label: "Runs", ids: [{ id: "once", label: "Once" }, { id: "always", label: "Repeat" }] }], t.once ? "once" : "always", {}, (v) =>
+    h.editTrigger(t.id, { once: v === "once" }, `${t.id} now runs ${v === "once" ? "once" : "every time it fires"}`),
   );
   const off = el("input", { type: "checkbox" }) as HTMLInputElement;
   off.checked = t.disabled;
@@ -420,8 +420,8 @@ function actionFields(d: ActionDraft, current: Record<string, unknown>, picked: 
   const usable = ACTION_LIST.filter((x) => x.confidence !== "unknown");
   const picker = select(
     [
-      { label: "Proven in game", ids: usable.filter((x) => x.confidence === "verified").map((x) => ({ id: x.key, label: x.label })) },
-      { label: "Unverified (playtest it)", ids: usable.filter((x) => x.confidence === "inferred").map((x) => ({ id: x.key, label: `${x.label} 🟡` })) },
+      { label: "Proven in game", ids: byLabel(usable.filter((x) => x.confidence === "verified")).map((x) => ({ id: x.key, label: x.label })) },
+      { label: "Unverified (playtest it)", ids: byLabel(usable.filter((x) => x.confidence === "inferred")).map((x) => ({ id: x.key, label: `${x.label} 🟡` })) },
     ],
     d.action,
     d.action ? {} : { empty: "Unknown action: pick one" },
@@ -435,7 +435,7 @@ function actionFields(d: ActionDraft, current: Record<string, unknown>, picked: 
   const wait = el("input", { value: d.wait, inputmode: "decimal", title: "Seconds after the trigger fires" }) as HTMLInputElement;
   wait.addEventListener("change", () => (d.wait = wait.value.trim() || "0"));
   return [
-    row("Does", picker),
+    row("Action", picker),
     ...(spec?.key === "createObject" ? [el("p", { class: "hint group-note" }, "Spawns land on the nearest floor a player can reach. Soldiers spawned here show in the unit lists above, to edit like the rest.")] : []),
     ...(spec ? spec.fields.map((f) => fieldRow(f, d.fields, current[f.key], picked, h)) : []),
     row("Wait (s)", wait),
@@ -584,6 +584,11 @@ function conditionRows(d: Draft, h: AdvancedHandlers): HTMLElement {
     }),
     add,
   );
+}
+
+/** Catalogue entries in alphabetical order of their labels, for a dropdown. */
+function byLabel<T extends { label: string }>(list: T[]): T[] {
+  return [...list].sort((a, b) => a.label.localeCompare(b.label));
 }
 
 /** A mark for anything not proven in game (nothing for proven enums). */
