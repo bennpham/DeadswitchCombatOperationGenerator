@@ -387,7 +387,7 @@ Any string value can contain `{...}` expressions, which can be nested and suppor
 - `{objects.evac_zone.x - 60}`, `{objects.heli.position}`, `{objects.{event.id}.type}`
 - `{event.id}`, `{event.playerId}`, `{event.pawnId}`, `{event.position.x || 0}`
 - `{players.{event.pawnId}.name}`
-- `{randomInt:3000,5000}`: a whole number in the range, rolled each time the string is read. A community map rolls slot-machine reels with `{randomInt:1,6}` into vars (action 45), then compares them
+- `{randomInt:3000,5000}`: a whole number in the range, rolled each time the string is read. A community map rolls slot-machine reels with `{randomInt:1,6}` into vars (action 45), then compares them. ✅ Rolled into a var by action 45, it picked one outcome of the random event recipe (2026-12-09)
 - `{{getByProperty:structureId,{object.id}}.length}`
 
 Expressions can be embedded in text, for example `"Kill {game.difficulty * 50} Infestors"`. Stock ops scale `health`, `botSkill`, `maxProgress` and `uses` by difficulty this way.
@@ -420,6 +420,15 @@ Conditions go only on triggers fired by their own event (24/50, a tick): action 
 - Hold out: the step's start runs its check with action 41 after N s (no conditions needed), with waves of `21` spawns on delays → objective complete → win (probe_mission_hold_and_lose).
 - Lose if an ally dies: one `event 24/50 id:<ally>` trigger per ally → `9 result:3 condition:4` (probe_mission_hold_and_lose).
 - Lose on a time limit: delayed messages at 1 min and 10 s left, then a delayed `9 result:3` (probe_mission_timer).
+
+**App recipes** ✅ (`src/triggers/recipes.ts`; every recipe probe passed in game, 2026-12-09):
+- Message zone: a walk-in zone → `25/3`. Run once shows once; "every time" shows on each entry (probe_trigger_message_zone).
+- Ambush zone: a zone → message + a wave of `21` soldiers or chickens, once (probe_trigger_ambush_zone).
+- Timed waves: one event 8 trigger whose message and `21` spawns are delayed to each wave's time (probe_trigger_timed_wave).
+- Switch: a box with `interactTriggerId` → `24/89` opens the nearest door, or `23` turns the lights off; the box's first action switches it off, so it can't be used twice (probe_trigger_switch).
+- Kill counter: event 8 sets a var to 0, `24/50 team:1` adds 1, and a run-once `event 45 id:<var> value:N` trigger shows a message and calls a wave (probe_trigger_kill_counter: one at 3 kills, one at 6).
+- Shoot to trigger: `killedTriggerId` on a barrel, `24/48 id` on an enemy → message + wave (probe_trigger_shoot).
+- Random event: a zone or box sets a var to `{randomInt:1,N}`; each outcome is a run-once `event 45 id:<var> value:k` trigger, so exactly one runs (probe_trigger_random_event).
 
 **Evac:**
 - Use an obstacle `frame:"circle"`, with `isSensor`, `bDisabled:true` and `playerCollideTriggerId:"trigger_evac"`.
