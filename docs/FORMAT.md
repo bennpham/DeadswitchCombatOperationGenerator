@@ -299,7 +299,7 @@ Seen in game (probe_trigger_links, 2026-12-09):
 
 - `numExecutions:1` means the trigger fires once. If it is missing or null, the trigger fires every time.
 - `conditions` are ANDed together. Operators: `==`, `!=`, `<=`, `===`. Presumably `<`, `>` and `>=` also work ❓.
-- **Conditions are checked when the trigger's own event fires it** (a kill, a tick, a var set: the stock patterns). **Action 41 skips them** (2026-12-09). A zone link (`playerCollideTriggerId`) does check them: a zone's trigger with a false condition stayed quiet (probe_trigger_freeform, 2026-12-09). An interact link is untested. The builder gates buttons and zones with a var checked on a tick trigger, which works either way.
+- **Conditions are checked when the trigger's own event fires it** (a kill, a tick, a var set: the stock patterns). **Action 41 skips them** (2026-12-09). A zone link (`playerCollideTriggerId`) does check them: a zone's trigger with a false condition stayed quiet (probe_trigger_freeform, 2026-12-09). So does an interact link (`interactTriggerId`): a button whose trigger had a false condition did nothing, while a control button with a true condition ran (probe_trigger_interact_conditions, 2026-12-09). The mission steps still gate buttons and zones with a var checked on a tick trigger, which works either way.
 - `delay` is in **milliseconds**.
 - `"event":{"eventId":null}` makes a **manual trigger**. It runs only when something references it: a link field (§3.5), action 41, or a cinematic step.
 - Built-in global triggers can be referenced without defining them, for example `universal_create_fort`.

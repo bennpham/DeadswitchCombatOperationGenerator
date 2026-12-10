@@ -68,9 +68,8 @@ export function checkTriggers(map: DscMap): TriggerProblems {
     sure(`trigger ${t.id}: event`, ev, t.event);
     linksIn(`trigger ${t.id}: event`, ev, t.event);
     if ((t.conditions ?? []).length > 0) {
-      // Run trigger (41) skips conditions (seen in game); a zone link checks them; a use link is untested.
+      // Run trigger (41) skips conditions; zone and use links check them (all seen in game, 2026-12-09).
       if (runBy.has(t.id)) warnings.push(`trigger ${t.id}: Run trigger (41) runs it without checking its conditions (seen in game). Gate it with a tick trigger instead`);
-      else if (map.objects.some((o) => o.interactTriggerId === t.id)) warnings.push(`trigger ${t.id}: whether using an object checks its conditions is untested; a tick trigger checks them for sure`);
     }
     for (const c of t.conditions ?? []) {
       const op = OPERATORS.find((o) => o.op === c.operator);

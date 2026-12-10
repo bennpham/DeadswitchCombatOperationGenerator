@@ -300,7 +300,7 @@ const probes: { file: string; title: string; check: string[]; params: Partial<Ge
       return placeLinked(r, "custom_3", "button", ahead(r, 800), "Test B");
     },
     check: [
-      "A few steps ahead, use the 'Test A' box (a couple of times). NOTHING should show. A red 'The button skipped my condition' means interact links skip conditions, like action 41.",
+      "A few steps ahead, use the 'Test A' box (a couple of times). NOTHING should show. A red 'The button skipped my condition' means interact links skip conditions, like action 41. Passed 2026-12-09: nothing showed.",
       "Further on, use the 'Test B' box: a green 'Button B: my condition held (phase is 1)' each time. Nothing here means the buttons or the var are broken, so Test A tells us nothing.",
     ],
   },
