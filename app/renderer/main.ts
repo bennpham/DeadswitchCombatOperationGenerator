@@ -10,7 +10,13 @@ import { type GenerateResult, generateOperation } from "../../src/generate";
 import { MAX_AMBUSHES } from "../../src/ops/ambushes";
 import { OPTION_CHOICES, OPTION_DEFAULTS, type OptionKey, type OptionValues, cliCommand, mapForSeed, parseOptions } from "../../src/options";
 import { renderSvg } from "../../src/preview/svg";
-import { validateOperation } from "../../src/validate";
+import { nearestReachableSpot } from "../../src/map/pick";
+import { pasteTriggers, replaceTrigger } from "../../src/triggers/paste";
+import { linkObject, nearestObject, placeLinked, unlinkObject } from "../../src/triggers/links";
+import { addAction, addTrigger, editAction, editTrigger, moveAction, moveStep, removeAction, removeTrigger } from "../../src/triggers/edit";
+import { convertToMission } from "../../src/triggers/mission";
+import { addRecipe } from "../../src/triggers/recipes";
+import { triggerWarnings, validateOperation } from "../../src/validate";
 import type { GameInfo, MapEntry, RendererApi } from "../shared/ipc";
 import { renderAdvanced } from "./advanced";
 
@@ -33,6 +39,7 @@ const LABELS: Record<string, Record<string, string>> = {
     hostage: "Hostage rescue",
     assassination: "Assassination (VIP)",
     sabotage: "Sabotage (plant bombs)",
+    mission: "Mission",
   },
   difficulty: { "1": "1 – Easy", "2": "2", "3": "3 – Normal", "4": "4", "5": "5 – Brutal" },
   faction: { random: "Random", ...Object.fromEntries(ENEMY_FACTIONS.map((f) => [f.id, f.label])) },
@@ -67,6 +74,10 @@ let original: GenerateResult | null = null;
 let undoStack: GenerateResult[] = [];
 /** The result last saved as an op file (so Generate only asks when edits would be lost). */
 let savedResult: GenerateResult | null = null;
+/** A floor point picked on the preview (Advanced tab), where new triggers go. */
+let picked: { x: number; y: number } | null = null;
+/** How far (map px) from a reachable floor a click on the preview may land. */
+const PICK_RANGE = 600;
 
 void start();
 
@@ -101,7 +112,9 @@ async function start(): Promise<void> {
   $("revert").addEventListener("click", () => {
     if (original && last && last.result !== original) applyEdit(() => original!, "Reverted to the op as generated");
   });
+  preview.addEventListener("click", (e) => pickAt(e));
   document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && picked) setPicked(null);
     const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement || e.target instanceof HTMLTextAreaElement;
     if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === "z" && !typing && undoStack.length > 0) {
       e.preventDefault();
@@ -208,6 +221,7 @@ async function run(confirmed = false): Promise<void> {
     const errors = validateOperation(result.envelope, result.analysis, result.placements, result.spawnPoints);
     undoStack = [];
     savedResult = null;
+    picked = null;
     if (errors.length > 0) {
       display(result, options, false);
       last = null;
@@ -238,6 +252,7 @@ function display(result: GenerateResult, options: OptionValues, keepView: boolea
   });
   const { scrollLeft, scrollTop } = preview;
   preview.innerHTML = svg;
+  drawPicked(result.envelope.data.map.bounds);
   applyZoom();
   if (keepView) {
     preview.scrollLeft = scrollLeft;
@@ -253,23 +268,28 @@ function display(result: GenerateResult, options: OptionValues, keepView: boolea
  * Apply one hand edit (a src/edit.ts call) to the op on screen. The result must still pass the
  * validator, or the edit is dropped and the problem shown.
  */
-function applyEdit(change: (r: GenerateResult) => GenerateResult, what: string): void {
-  if (!last) return;
+/** Make a hand edit, validated; true when it went in. */
+function applyEdit(change: (r: GenerateResult) => GenerateResult, what: string): boolean {
+  if (!last) return false;
   let next: GenerateResult;
   try {
     next = change(last.result);
   } catch (err) {
     drawAdvanced(); // put the controls back to what the op has
-    return setStatus(`Not changed: ${(err as Error).message}.`, "error");
+    setStatus(`Not changed: ${(err as Error).message}.`, "error");
+    return false;
   }
   const errors = validateOperation(next.envelope, next.analysis, next.placements, next.spawnPoints);
   if (errors.length > 0) {
     drawAdvanced();
-    return setStatus(`Not changed, that would break the op:\n  ${errors.join("\n  ")}`, "error");
+    setStatus(`Not changed, that would break the op:\n  ${errors.join("\n  ")}`, "error");
+    return false;
   }
   undoStack.push(last.result);
   display(next, last.options, true);
-  setStatus(`${what}.`, "ok");
+  const warnings = triggerWarnings(next.envelope);
+  setStatus(warnings.length ? `${what}. Not yet proven in game (playtest it):\n  ${warnings.join("\n  ")}` : `${what}.`, "ok");
+  return true;
 }
 
 function undo(): void {
@@ -283,11 +303,30 @@ function drawAdvanced(): void {
   const edits = last?.result.summary.edits ?? 0;
   $("edits-badge").textContent = edits ? `● ${edits}` : "";
   $("tab-advanced").title = edits ? `${edits} hand edit(s)` : "What was rolled, unit by unit, to hand-edit";
-  renderAdvanced($("advanced"), last ? advancedView(last.result) : null, {
+  renderAdvanced($("advanced"), last ? advancedView(last.result) : null, picked, {
     player: (patch) => applyEdit((r) => editPlayer(r, patch), "Player loadout changed"),
     unit: (ref, patch, what) => applyEdit((r) => editUnit(r, ref, patch), what),
     remove: (ref, what) => applyEdit((r) => removeUnit(r, ref), what),
     duplicate: (ref, what) => applyEdit((r) => duplicateUnit(r, ref), what),
+    removeTrigger: (id, what) => applyEdit((r) => removeTrigger(r, id), what),
+    clearPick: () => setPicked(null),
+    addRecipe: (id, values, what) => applyEdit((r) => addRecipe(r, id, values, picked ?? undefined), what),
+    redraw: () => drawAdvanced(),
+    moveStep: (id, by, what) => applyEdit((r) => moveStep(r, id, by), what),
+    addTrigger: (what) => applyEdit((r) => addTrigger(r), what),
+    editTrigger: (id, patch, what) => applyEdit((r) => editTrigger(r, id, patch), what),
+    addAction: (id, action, fields, delay, what) => applyEdit((r) => addAction(r, id, action, fields, delay), what),
+    editAction: (id, index, patch, what) => applyEdit((r) => editAction(r, id, index, patch), what),
+    moveAction: (id, index, by, what) => applyEdit((r) => moveAction(r, id, index, by), what),
+    removeAction: (id, index, what) => applyEdit((r) => removeAction(r, id, index), what),
+    pasteTriggers: (text, what) => applyEdit((r) => pasteTriggers(r, text).result, what),
+    replaceTrigger: (id, text, what) => applyEdit((r) => replaceTrigger(r, id, text), what),
+    linkObject: (objectId, key, triggerId, what) => applyEdit((r) => linkObject(r, objectId, key, triggerId), what),
+    unlinkObject: (objectId, key, what) => applyEdit((r) => unlinkObject(r, objectId, key), what),
+    placeLinked: (triggerId, kind, at, label, what) => applyEdit((r) => placeLinked(r, triggerId, kind, at, label), what),
+    nearestObject: (p) => (last ? nearestObject(last.result, p) : undefined),
+    status: (text) => setStatus(text, "error"),
+    convertToMission: () => applyEdit((r) => convertToMission(r), "Now a scripted mission: it ends only by its triggers (to start with, a win when every enemy is dead)"),
     locate: (p) => {
       if (last) centerOn(last.result.envelope.data.map.bounds, p);
     },
@@ -298,6 +337,7 @@ function showTab(tab: "basic" | "advanced"): void {
   const advanced = tab === "advanced";
   form.hidden = advanced;
   $("advanced").hidden = !advanced;
+  preview.classList.toggle("pick", advanced);
   $("main").classList.toggle("wide", advanced);
   $("tab-basic").classList.toggle("active", !advanced);
   $("tab-advanced").classList.toggle("active", advanced);
@@ -374,11 +414,12 @@ function writeForm(v: Partial<OptionValues>): void {
   syncRelevance();
 }
 
-/** Hide the options the chosen mission ignores (all show with Random). */
+/** Hide the options the chosen mission ignores (all show with Random, which never picks Mission). */
 function syncRelevance(): void {
   const mission = field("mission").value;
   for (const row of form.querySelectorAll<HTMLElement>(".row[data-for]")) {
-    row.hidden = mission !== "random" && !row.dataset.for!.split(" ").includes(mission);
+    const fits = row.dataset.for!.split(" ").includes(mission);
+    row.hidden = !fits && (mission !== "random" || row.dataset.for === "mission");
   }
 }
 
@@ -458,6 +499,53 @@ function applyZoom(): void {
     svg.style.width = `${w * Number(zoom)}px`;
     svg.style.height = `${h * Number(zoom)}px`;
   }
+}
+
+/**
+ * On the Advanced tab, a click on the preview picks the reachable floor point nearest to it: new
+ * triggers (recipes) go there.
+ */
+function pickAt(e: MouseEvent): void {
+  const svg = preview.querySelector("svg");
+  if (!last || !svg || $("advanced").hidden) return;
+  const { bounds } = last.result.envelope.data.map;
+  const box = svg.getBoundingClientRect();
+  const k = box.width / bounds.width;
+  const p = { x: (e.clientX - box.left) / k - bounds.width / 2, y: (e.clientY - box.top) / k - bounds.height / 2 };
+  const spot = nearestReachableSpot(last.result.analysis, p, PICK_RANGE);
+  if (!spot) return setStatus("No floor a player can reach near there. Click closer to a green line.", "error");
+  setPicked({ x: Math.round(spot.x), y: Math.round(spot.surfaceY) });
+  setStatus(`Picked a floor point at (${picked!.x}, ${picked!.y}). New triggers go there; Esc clears it.`, "ok");
+}
+
+function setPicked(p: { x: number; y: number } | null): void {
+  picked = p;
+  if (last) drawPicked(last.result.envelope.data.map.bounds);
+  drawAdvanced();
+}
+
+/** The picked point as a cross on the preview. */
+function drawPicked(bounds: { width: number; height: number }): void {
+  const svg = preview.querySelector("svg");
+  svg?.querySelector("#picked")?.remove();
+  if (!svg || !picked) return;
+  const k = Number(svg.getAttribute("width")) / bounds.width;
+  const x = (picked.x + bounds.width / 2) * k;
+  const y = (picked.y + bounds.height / 2) * k;
+  const ns = "http://www.w3.org/2000/svg";
+  const g = document.createElementNS(ns, "g");
+  g.id = "picked";
+  for (const [x1, y1, x2, y2] of [[x - 9, y, x + 9, y], [x, y - 9, x, y + 9]]) {
+    const line = document.createElementNS(ns, "line");
+    for (const [a, v] of Object.entries({ x1, y1, x2, y2 })) line.setAttribute(a, String(v));
+    line.setAttribute("stroke", "#00e5ff");
+    line.setAttribute("stroke-width", "2.5");
+    g.append(line);
+  }
+  const ring = document.createElementNS(ns, "circle");
+  for (const [a, v] of Object.entries({ cx: x, cy: y, r: 6, fill: "none", stroke: "#00e5ff", "stroke-width": 2 })) ring.setAttribute(a, String(v));
+  g.append(ring);
+  svg.append(g);
 }
 
 /** Scroll the preview so a map point (origin at the map centre) is in the middle of the view. */

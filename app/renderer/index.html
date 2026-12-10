@@ -43,6 +43,30 @@
   button.icon { width: auto; padding: 0 7px; font-size: 13px; line-height: 20px; background: none; }
   button.icon:hover:not(:disabled) { border-color: var(--accent); }
   .unit-body { padding: 6px 8px 2px; border-top: 1px solid var(--line); }
+  .badge { font-size: 11px; padding: 0 5px; border-radius: 3px; border: 1px solid var(--line); color: var(--dim); white-space: nowrap; }
+  .badge.inferred { border-color: #d6a400; color: #d6a400; }
+  .badge.unknown { border-color: #ff4d4d; color: #ff4d4d; }
+  .trigger-list { margin: 2px 0 6px; padding-left: 18px; font-size: 12px; }
+  .trigger-list li { margin: 1px 0; }
+  .recipe-box { border: 1px solid var(--line); border-radius: 4px; padding: 6px 8px; margin: 0 0 8px; }
+  .recipe-box input.wide { flex: 1; min-width: 0; }
+  .recipe-add { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+  .recipe-add button { width: auto; padding: 2px 14px; }
+  .trigger-editor { border-top: 1px dashed #3a4250; margin-top: 6px; padding-top: 4px; }
+  .actions li { margin: 2px 0; }
+  .action-line { display: flex; align-items: center; gap: 4px; }
+  .action-line .action-text { flex: 1; }
+  .action-form { margin: 4px 0 6px; }
+  .field-with { display: flex; gap: 4px; flex: 1; min-width: 0; }
+  .field-with input { flex: 1; min-width: 0; }
+  textarea.json { width: 100%; box-sizing: border-box; font: 11px/1.35 ui-monospace, monospace; background: var(--bg, #111); color: inherit; border: 1px solid var(--line); border-radius: 3px; }
+  .trigger-json { margin: 6px 0 2px; }
+  .condition { display: flex; gap: 4px; align-items: center; margin: 2px 0; }
+  .condition input.wide { flex: 2; }
+  .condition input:not(.wide), .condition select { flex: 1; min-width: 0; }
+  .objectives li { display: flex; align-items: center; gap: 4px; }
+  .objectives .objective-text { flex: 1; }
+  .trigger-label { color: var(--dim); font-size: 12px; margin: 4px 0 0; }
   .check { display: flex; }
   .check input { width: auto; }
   details.section { border: 1px solid var(--line); border-radius: 6px; margin: 0 0 10px; background: var(--bg); }
@@ -55,6 +79,7 @@
   .row { display: grid; grid-template-columns: 120px 1fr; align-items: center; gap: 8px; margin-bottom: 6px; }
   .row label { color: var(--dim); }
   .row[hidden] { display: none; }
+  .mission-hint { margin: 0; grid-column: 1 / -1; }
   .row.invalid input, .row.invalid select { border-color: var(--bad); }
   input, select, button { font: inherit; color: var(--text); background: #0d1014; border: 1px solid var(--line); border-radius: 4px; padding: 5px 7px; width: 100%; }
   .generate-bar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; margin-bottom: 12px; }
@@ -77,6 +102,7 @@
   .toolbar button, .toolbar select { width: auto; }
   #preview { overflow: auto; border: 1px solid var(--line); border-radius: 4px; background: #14171c; max-height: 62vh; }
   #preview svg { display: block; }
+  #preview.pick svg { cursor: crosshair; }
   #preview.fit svg { width: 100%; height: auto; }
   .legend { display: flex; flex-wrap: wrap; gap: 4px 14px; color: var(--dim); font-size: 12px; margin: 8px 0 12px; }
   .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; background: var(--c); border: 1px solid #000; }
@@ -106,6 +132,7 @@
       <div class="row"><label for="mission">Mission</label><select id="mission" name="mission"></select></div>
       <div class="row"><label for="map">Map</label><select id="map" name="map"></select></div>
       <div class="row"><label for="difficulty">Difficulty</label><select id="difficulty" name="difficulty"></select></div>
+      <div class="row" data-for="mission"><p class="hint mission-hint">The editor's scripted mode: it starts won when every enemy is dead. Add objectives, ways to lose and events in Advanced, Triggers.</p></div>
       <div class="row" data-for="hostage"><label for="hostages">Hostages</label><input id="hostages" name="hostages" inputmode="numeric" placeholder="auto (by difficulty)"></div>
       <div class="row" data-for="sabotage"><label for="bombs">Bombs</label><input id="bombs" name="bombs" inputmode="numeric" placeholder="auto (by difficulty)"></div>
       <div class="row" data-for="sabotage"><label for="defend-time">Defend time (s)</label><input id="defend-time" name="defend-time" placeholder="auto"></div>
@@ -177,6 +204,7 @@
       <span style="--c:#b3ff66">ammo</span>
       <span style="--c:#ff4d4d" class="ring">wave spawn</span>
       <span style="--c:#ff9900" class="box">trigger zone</span>
+      <span style="--c:#00e5ff" class="box">objective (in order)</span>
     </div>
     <pre id="summary"></pre>
     <p class="hint">Open the saved file in the game with the editor's Load File.</p>

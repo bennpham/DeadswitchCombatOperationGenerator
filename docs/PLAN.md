@@ -126,7 +126,7 @@ The original M2 sketch:
 - Difficulty expressions (`{game.difficulty}`) on health, count and quota.
 - Every stock map gets a suitability profile: size, indoor ratio, verticality.
 
-**Decision (2026-12-07): no `mission` mode.** The editor's "Mission" has no goal of its own: every win, loss and objective is a trigger (FORMAT.md §1.1). That's too many variables to generate well. The generator sticks to the four built-in modes, and the sketch's VIP Escort, Intel + Exfil, Defend and Survival are dropped. Players who want a scripted mission build it in the editor and load it themselves.
+**Decision (2026-12-07): no `mission` mode** (for the generator; revised 2026-12-09, see M6: the user can build one by hand in the app). The editor's "Mission" has no goal of its own: every win, loss and objective is a trigger (FORMAT.md §1.1). That's too many variables to generate well. The generator sticks to the four built-in modes, and the sketch's VIP Escort, Intel + Exfil, Defend and Survival are dropped. Players who want a scripted mission build it in the editor and load it themselves.
 
 ### M3: Desktop app ✅
 Done (2026-12-07). First a local web page (`npm run web`), then turned into an Electron app like the Hammerwatch generators (electron-vite + electron-builder).
@@ -166,6 +166,25 @@ What it needs:
 - **Fail cleanly** when nothing fits (elimination with 0 enemies is invalid today). Random keeps the `reachableShare` ≥ 0.5 gate, which today would leave **both** Workshop maps out of the rotation (farm 0.43, Holdout 0.24). Look at Holdout's preview first: 0.24 may just be the cautious movement guesses. They can still be picked by name.
 - **Find itch.io installs:** done (2026-12-09). `findGameInstall` also looks in the itch app's folder and in `~/Applications`, `~/Games` and `~/Downloads` for a folder named like Deadswitch; the itch.io build's maps come from the online game (see the app section above).
 - **Content:** never copy Workshop files into the repo, like `data/`. The op embeds the whole map, so it plays without the map subscribed. Credit the map's author when publishing it.
+
+### M6: Trigger builder (done 2026-12-09, branch `feature/trigger-builder`; every probe passed in game 2026-12-09)
+Feedback from an editor user (Discord, 2026-12-09): "give it the ability to build and create triggers". Their slot-machine map (9 triggers, vars, `{randomInt}` reels, chained checks; not copied into the repo) shows what people want to script, and also how easy it is to get wrong: its check triggers chain through an unknown event 3, so they probably never fire.
+
+Goal: ambitious for mission makers, a low barrier for everyone else. Three levels, all in the Advanced tab, all hand edits through pure `src/triggers/*` functions, validated after each one (undo as today):
+1. **Recipes** (low barrier): pick one, the defaults are filled in, it places itself on a reachable floor (or where the user clicks on the preview). Message zone, ambush zone, timed wave, interact switch, kill counter, shoot-to-trigger, random event.
+2. **Scripted missions** (mission makers): convert the op to `mission` and chain objective steps (kill N, reach a zone, use or destroy an object, evac) with win and loss conditions.
+3. **Free-form editor** (power users): every trigger's event, conditions and actions, edited through a typed catalogue of the known enums (`src/triggers/catalog.ts`), plus a JSON view and paste-in that rejects what breaks the rules.
+
+**Decisions (2026-12-09):**
+- ✅ enums are offered freely; 🟡 ones carry an "unverified" mark and a warning; ❓ ones are never emitted (the validator rejects them).
+- `mission` mode is allowed again, but only when the user asks for it: they pick **Mission** (the op is generated as an elimination, then converted), or they convert an op in the Triggers section. Random stays on the four built-in modes.
+- One feature per commit, in one PR. Each recipe gets a probe op in `scripts/probe-triggers.ts` for a playtest.
+
+**Built:** `src/triggers/catalog.ts` (every enum, with confidence and typed fields), `check.ts` (enum and link checks for the validator, 🟡 as warnings), `view.ts` (plain words), `recipes.ts` and `steps.ts` (recipes and the objective chain), `mission.ts`, `edit.ts` (remove, move a step, free-form trigger and action edits), `fields.ts`, `paste.ts` (JSON view, edit, paste-in). The app's Triggers section is `app/renderer/triggers.ts`.
+
+**Playtested (2026-12-09):** every probe in `scripts/probe-triggers.ts` passed: the seven recipes, the scripted mission chain with its wins and losses, the free-form editor, object links, and the tick, game started, screen flash and fade in enums (now ✅). Two findings changed the design: action 41 skips the run trigger's conditions (missions gate steps with tick checks instead), and `{teams.1.length}` reads `undefined` once the team is empty (test `{teams.1.length || 0}`). Zone and interact links do check their trigger's conditions (probe_trigger_interact_conditions).
+
+**Object links (2026-12-09):** a trigger's card links map objects to it (`interactTriggerId`, `playerCollideTriggerId`, `killedTriggerId`, `tickTriggerId` 🟡), or places a new button, explosive barrel or walk-in zone already linked (`src/triggers/links.ts`). Probe: `probe_trigger_links`.
 
 ### M4: Stitched maps
 - Chunk catalog (art strip, edge heights, contents), assembled within the same map family.

@@ -1,6 +1,8 @@
 // Generate random operations.
 //
-//   npm run gen -- [--mission elimination|hostage|assassination|sabotage|random]
+//   npm run gen -- [--mission elimination|hostage|assassination|sabotage|mission|random]
+//                  (mission: the editor's scripted Mission mode, won when every enemy is dead
+//                  until objectives are added in the app; random never picks it)
 //                  [--bombs N] [--defend-time auto|seconds]
 //                  [--time day|dusk|blackout|random] [--weather map|clear|rain|snow|desert|forest|random] [--hostages N] [--reinforcements grab|zone|off]
 //                  [--ambushes auto|0-5] [--enemy-health 1] [--ally-health 1]

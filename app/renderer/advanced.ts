@@ -18,12 +18,42 @@ import {
   type UnitView,
   WEAPON_GROUPS,
 } from "../../src/edit";
+import type { ParamValue } from "../../src/triggers/recipes";
+import type { ActionPatch, TriggerPatch } from "../../src/triggers/edit";
+import type { RawField } from "../../src/triggers/fields";
+import type { LinkKey } from "../../src/triggers/catalog";
+import type { PlaceKind } from "../../src/triggers/links";
+import { triggerSection } from "./triggers";
 
 export interface AdvancedHandlers {
   player(patch: PlayerPatch): void;
   unit(ref: UnitRef, patch: UnitPatch, what: string): void;
   remove(ref: UnitRef, what: string): void;
   duplicate(ref: UnitRef, what: string): void;
+  removeTrigger(id: string, what: string): void;
+  addRecipe(id: string, values: Record<string, ParamValue>, what: string): void;
+  convertToMission(): void;
+  moveStep(id: string, by: -1 | 1, what: string): void;
+  addTrigger(what: string): void;
+  editTrigger(id: string, patch: TriggerPatch, what: string): void;
+  addAction(triggerId: string, action: string, fields: Record<string, RawField>, delay: number, what: string): void;
+  editAction(triggerId: string, index: number, patch: ActionPatch, what: string): void;
+  moveAction(triggerId: string, index: number, by: -1 | 1, what: string): void;
+  removeAction(triggerId: string, index: number, what: string): void;
+  /** True when the paste went in. */
+  pasteTriggers(text: string, what: string): boolean;
+  replaceTrigger(id: string, text: string, what: string): void;
+  linkObject(objectId: string, key: LinkKey, triggerId: string, what: string): void;
+  unlinkObject(objectId: string, key: LinkKey, what: string): void;
+  placeLinked(triggerId: string, kind: PlaceKind, at: Vec2 | undefined, label: string, what: string): void;
+  /** The object nearest a map point, if one is close. */
+  nearestObject(p: Vec2): { id: string } | undefined;
+  /** Show a note in the status line (not an edit). */
+  status(text: string): void;
+  /** Forget the point picked on the preview. */
+  clearPick(): void;
+  /** Draw the tab again (after a change that isn't an edit, like picking a recipe). */
+  redraw(): void;
   /** Scroll the preview to a map point. */
   locate(p: Vec2): void;
 }
@@ -54,7 +84,7 @@ const KIND_LABEL: Record<UnitView["kind"], string> = {
   ally: "ally",
 };
 
-export function renderAdvanced(root: HTMLElement, view: AdvancedView | null, h: AdvancedHandlers): void {
+export function renderAdvanced(root: HTMLElement, view: AdvancedView | null, picked: Vec2 | null, h: AdvancedHandlers): void {
   if (!view) {
     root.replaceChildren(el("p", { class: "hint" }, "Generate an operation first. Its player loadout, enemies, VIP, waves and allies show up here to edit."));
     return;
@@ -63,7 +93,7 @@ export function renderAdvanced(root: HTMLElement, view: AdvancedView | null, h: 
     el(
       "p",
       { class: "hint adv-intro" },
-      "Hand-edit what was rolled. Edits change this op only: Save writes them, Generate starts over. ⧉ duplicates a unit next to itself, ✕ removes it.",
+      "Hand-edit what was rolled. Edits change this op only: Save writes them, Generate starts over. ⧉ duplicates a unit next to itself, ✕ removes it. Triggers (at the bottom) are the op's scripting: what happens when.",
     ),
     playerSection(view.player, h),
     ...view.groups.map((g) => {
@@ -73,6 +103,7 @@ export function renderAdvanced(root: HTMLElement, view: AdvancedView | null, h: 
       ]);
       return section;
     }),
+    triggerSection(view, picked, h),
   );
 }
 
@@ -205,7 +236,7 @@ function slotChoices(u: UnitView, slot: number): Choice[] {
   return [...WEAPON_GROUPS];
 }
 
-function group(id: string, title: string, children: HTMLElement[]): HTMLElement {
+export function group(id: string, title: string, children: HTMLElement[]): HTMLElement {
   const d = el("details", { class: "section adv-group" }) as HTMLDetailsElement;
   d.open = !closedGroups.has(id);
   d.addEventListener("toggle", () => (d.open ? closedGroups.delete(id) : closedGroups.add(id)));
@@ -213,7 +244,7 @@ function group(id: string, title: string, children: HTMLElement[]): HTMLElement 
   return d;
 }
 
-function row(label: string, control: HTMLElement): HTMLElement {
+export function row(label: string, control: HTMLElement): HTMLElement {
   return el("div", { class: "row" }, el("label", {}, label), control);
 }
 
@@ -221,7 +252,7 @@ function row(label: string, control: HTMLElement): HTMLElement {
  * A select over plain values or labelled groups. The current value is always listed, even when
  * it's outside the choices (a preset's flare gun), so the select shows what the op has.
  */
-function select(choices: readonly Choice[], current: string, opts: { empty?: string }, onChange: (v: string) => void): HTMLSelectElement {
+export function select(choices: readonly Choice[], current: string, opts: { empty?: string }, onChange: (v: string) => void): HTMLSelectElement {
   const s = el("select", {}) as HTMLSelectElement;
   const listed = new Set<string>();
   if (opts.empty !== undefined) {
@@ -253,7 +284,7 @@ function refKey(ref: UnitRef): string {
   return ref.at === "object" ? `o:${ref.id}` : `s:${ref.triggerId}:${ref.index}`;
 }
 
-function el(tag: string, attrs: Record<string, string>, ...children: (Node | string)[]): HTMLElement {
+export function el(tag: string, attrs: Record<string, string>, ...children: (Node | string)[]): HTMLElement {
   const e = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
   e.append(...children);

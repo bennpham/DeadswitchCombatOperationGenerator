@@ -280,6 +280,12 @@ Any obstacle or shape can become an interactable. These fields can be set from t
 - `killedTriggerId`: fires when the object is destroyed.
 - `tickTriggerId`: fires on every tick. Usually set at runtime through action 23.
 
+Seen in game (probe_trigger_links, 2026-12-09):
+- `interactTriggerId` on a placed `box_small` obstacle (`bInteractable`, `interactText`) runs the trigger when used ✅. **Allied bots use interactables too**: an ally pressed the button before the player got there.
+- `uses: 1` did **not** stop the box being used again (its run-once trigger just didn't run). So a button for a run-once trigger is switched off by that trigger's first action, `23` with `data:{bInteractable:false}` (the app adds it). After one use the prompt is gone ✅.
+- `killedTriggerId` on a placed `barrel_explosive` runs the trigger when the barrel is blown up ✅.
+- `playerCollideTriggerId` on a walk-in sensor zone runs its run-once trigger once ✅.
+
 ---
 
 ## 4. Triggers (`map.triggers[]`, format B only)
@@ -293,6 +299,7 @@ Any obstacle or shape can become an interactable. These fields can be set from t
 
 - `numExecutions:1` means the trigger fires once. If it is missing or null, the trigger fires every time.
 - `conditions` are ANDed together. Operators: `==`, `!=`, `<=`, `===`. Presumably `<`, `>` and `>=` also work ❓.
+- **Conditions are checked when the trigger's own event fires it** (a kill, a tick, a var set: the stock patterns). **Action 41 skips them** (2026-12-09). A zone link (`playerCollideTriggerId`) does check them: a zone's trigger with a false condition stayed quiet (probe_trigger_freeform, 2026-12-09). So does an interact link (`interactTriggerId`): a button whose trigger had a false condition did nothing, while a control button with a true condition ran (probe_trigger_interact_conditions, 2026-12-09). The mission steps still gate buttons and zones with a var checked on a tick trigger, which works either way.
 - `delay` is in **milliseconds**.
 - `"event":{"eventId":null}` makes a **manual trigger**. It runs only when something references it: a link field (§3.5), action 41, or a cinematic step.
 - Built-in global triggers can be referenced without defining them, for example `universal_create_fort`.
@@ -305,9 +312,10 @@ The numbers are the game's `GameEvent` enum. Their names are not in the files; t
 | eventId | type | Extra keys | Meaning | Conf. |
 |---|---|---|---|---|
 | null | | | Manual trigger: runs only when referenced | ✅ |
+| 3 | | | Unknown. A community map (slot machine, 2026-12-09) uses `{eventId:3,slotCheck:true}` as both an event and an action to chain triggers; no stock op does, so it probably never fires. Use action 41 to run a trigger | ❓ |
 | 4 | | | Init, before start. Sets vars and weather | ✅ |
-| 5 | | | Periodic tick (~1 s). Gate it with conditions | 🟡 |
-| 7 | | | Game started, before players spawn (used for `bDisableSpawn` intros) | 🟡 |
+| 5 | | | Periodic tick (~1 s). Gate it with conditions. Ran in game (probe_trigger_unverified, 2026-12-09) | ✅ |
+| 7 | | | Game started, before players spawn (used for `bDisableSpawn` intros). A var it set was read at match start (2026-12-09) | ✅ |
 | 8 | | | Match start: players spawned. `trigger_start` | ✅ |
 | 15 | 28 | `id`, `bComplete:true` | Objective `id` completed | ✅ |
 | 19 | 23 | | Player pawn spawned (`{event.id}` is the pawn) | 🟡 |
@@ -346,18 +354,19 @@ The numbers are the game's `GameEvent` enum. Their names are not in the files; t
 | 24 | 130 | `id`, `key` | Character voice line | ✅ |
 | 25 | 1 | `id`, `playerId?`, `cameraZoom` | Camera follows an object | ✅ |
 | **25** | 3 | `message` or `messageConfig{id}`, `icon`, `playerId?` | **On-screen message.** BBCode such as `[color=yellow]..[/color]` and `[b]` works | ✅ |
+| 25 | 4 | `message`, `bbCode` | A message, maybe to the chat. Only in a community map (slot machine, 2026-12-09), whose author says the results show in chat | ❓ |
 | 25 | 5 | `playerId`, `id` | Put a player into a vehicle | 🟡 |
 | 25 | 8 / 9 | `value` / none | Camera zoom / reset camera | ✅ |
 | 25 | 10 | `key`, `rate`, `volume` | Play a UI sound | ✅ |
 | 25 | 11 | `key` | Change the music | ✅ |
-| 25 | 12 | `duration` | Fade in | 🟡 |
+| 25 | 12 | `duration` | Fade in (seen 2026-12-09) | ✅ |
 | 25 | 14 | `key` | Announcer line | 🟡 |
 | 25 | 15 | `duration`, `intensity`, `bForce` | Camera shake | ✅ |
-| 25 | 16 | `duration`, `bForce` | Screen flash | 🟡 |
+| 25 | 16 | `duration`, `bForce` | Screen flash, white (seen 2026-12-09) | ✅ |
 | 25 | 20 / 25 | | Unknown | ❓ |
 | 35 | | `value`, `alpha` | Screen filter (0 clears it) | 🟡 |
 | 38 | | `value` (`rain`, `snow`), `intensity` | Set the weather | ✅ |
-| 41 | | `id` | Run a trigger | ✅ |
+| 41 | | `id` | Run a trigger. **Its conditions are not checked**: a run trigger with a false condition ran anyway (probe_trigger_freeform, 2026-12-09) | ✅ |
 | 42 | | `cinematic{bResetCameraStart,bResetCameraEnd,actions[]}` | Cinematic or dialog sequence | ✅ |
 | 44 | | | Spawn the players (after `15/30` when `bDisableSpawn` is on) | 🟡 |
 | **45** | | `id`, `value` | **Set a variable** | ✅ |
@@ -374,16 +383,18 @@ A cinematic step looks like this. `time` is in ms.
 Any string value can contain `{...}` expressions, which can be nested and support arithmetic and `||` defaults:
 - `{game.difficulty}` and `{game.players.length}`
 - `{vars.kills + 1}`
-- `{teams.1.length}`
+- `{teams.1.length}`: the living members of team 1. **Once the team is empty it reads `undefined`, not 0** (2026-12-09), so test `{teams.1.length || 0} == 0`. ✅ A tick trigger with that condition, off at the start and switched on by `46 bDisabled:false`, ended probe_mission_all_dead with a win once every enemy was dead (2026-12-09)
 - `{objects.evac_zone.x - 60}`, `{objects.heli.position}`, `{objects.{event.id}.type}`
 - `{event.id}`, `{event.playerId}`, `{event.pawnId}`, `{event.position.x || 0}`
 - `{players.{event.pawnId}.name}`
-- `{randomInt:3000,5000}`
+- `{randomInt:3000,5000}`: a whole number in the range, rolled each time the string is read. A community map rolls slot-machine reels with `{randomInt:1,6}` into vars (action 45), then compares them. ✅ Rolled into a var by action 45, it picked one outcome of the random event recipe (2026-12-09)
 - `{{getByProperty:structureId,{object.id}}.length}`
 
 Expressions can be embedded in text, for example `"Kill {game.difficulty * 50} Infestors"`. Stock ops scale `health`, `botSkill`, `maxProgress` and `uses` by difficulty this way.
 
 ### 4.4 Proven patterns (copy these)
+
+The app's trigger builder (PLAN.md, M6) builds these from recipes. It offers ✅ enums freely and 🟡 ones with an "unverified" mark, and never ❓ ones. A recipe built only from ✅ enums can still be new as a whole; each recipe has a probe op (`scripts/probe-triggers.ts`) to playtest.
 
 **Kill counter (Elimination)**, from `op_power_outage`:
 ```
@@ -392,7 +403,32 @@ trigger_kill      event 24/50 team:1 → 45 kills={vars.kills + 1}; 15/28 obj_1 
 trigger_win       event 15/28 id:obj_1 bComplete → 9 result:1 condition:5 winningTeam:0
 ```
 
+**Objective chain (scripted mission)** ✅, from the app's Mission recipes (`src/triggers/steps.ts`); probe_mission_objectives passed in game 2026-12-09 (reach a zone, kill 2, use a box, destroy a barrel early, then the win):
+```
+S_start    (step 1: event 8; later: manual, run by the previous S_done) → 45 mission_stage=k; 15/27 S; reset S's flag to 0
+S          the mechanic: a zone or box sets the flag (45 S_flag=1, no conditions); a kill counter is
+           event 24/50 team:1 with the condition {vars.mission_stage} == k
+S_check    event 5 (tick), conditions {vars.S_flag} == 1 and {vars.mission_stage} == k
+           → 46 S_check off; 15/28 S bComplete (and 23 switch a box off)
+S_done     event 15/28 id:S bComplete → message; 41 next S_start (1.5 s), or 9 win on the last step
+```
+Conditions go only on triggers fired by their own event (24/50, a tick): action 41 skips them. A destroy target's flag is never reset, so destroying it early counts once its step is up.
+
 **Fail when the VIP dies:** `event 24/50 id:"vip"` → `9 result:3 condition:17 conditionText:"..."`.
+
+**Scripted mission wins and losses** ✅ (app recipes, playtested 2026-12-09):
+- Hold out: the step's start runs its check with action 41 after N s (no conditions needed), with waves of `21` spawns on delays → objective complete → win (probe_mission_hold_and_lose).
+- Lose if an ally dies: one `event 24/50 id:<ally>` trigger per ally → `9 result:3 condition:4` (probe_mission_hold_and_lose).
+- Lose on a time limit: delayed messages at 1 min and 10 s left, then a delayed `9 result:3` (probe_mission_timer).
+
+**App recipes** ✅ (`src/triggers/recipes.ts`; every recipe probe passed in game, 2026-12-09):
+- Message zone: a walk-in zone → `25/3`. Run once shows once; "every time" shows on each entry (probe_trigger_message_zone).
+- Ambush zone: a zone → message + a wave of `21` soldiers or chickens, once (probe_trigger_ambush_zone).
+- Timed waves: one event 8 trigger whose message and `21` spawns are delayed to each wave's time (probe_trigger_timed_wave).
+- Switch: a box with `interactTriggerId` → `24/89` opens the nearest door, or `23` turns the lights off; the box's first action switches it off, so it can't be used twice (probe_trigger_switch).
+- Kill counter: event 8 sets a var to 0, `24/50 team:1` adds 1, and a run-once `event 45 id:<var> value:N` trigger shows a message and calls a wave (probe_trigger_kill_counter: one at 3 kills, one at 6).
+- Shoot to trigger: `killedTriggerId` on a barrel, `24/48 id` on an enemy → message + wave (probe_trigger_shoot).
+- Random event: a zone or box sets a var to `{randomInt:1,N}`; each outcome is a run-once `event 45 id:<var> value:k` trigger, so exactly one runs (probe_trigger_random_event).
 
 **Evac:**
 - Use an obstacle `frame:"circle"`, with `isSensor`, `bDisabled:true` and `playerCollideTriggerId:"trigger_evac"`.
@@ -418,7 +454,7 @@ Its trigger has `numExecutions:1` and `event:{eventId:null}` (manual). ✅ Confi
 
 **Hostage reinforcements** ✅ (generator, `src/ops/reinforcements.ts`; playtested 2026-12-05 in Northern Bulwark: the message showed and the wave spawned): each hostage gets `interactTriggerId:"trigger_hostage_<id>"` → a manual `numExecutions:1` trigger with a `25/3` message and a wave of `21` faction soldiers spawned off screen. Picking up a hostage fires its `interactTriggerId`, the same way using a crate does. `--reinforcements zone` uses a sensor zone around the hostage instead (also confirmed).
 
-**Spawns don't count in `op_elimination`** ✅: the count of enemies left is fixed at the start, and enemies spawned by triggers don't add to it, so killing them only ends the mission sooner (user playtest, 2026-12-07). The generator never spawns from triggers in elimination (`NO_SPAWNS_MODES`; the validator checks it).
+**Spawns don't count in `op_elimination`** ✅: the count of enemies left is fixed at the start, and enemies spawned by triggers don't add to it, so killing them only ends the mission sooner (user playtest, 2026-12-07). The generator never spawns enemies from triggers in elimination (`NO_SPAWNS_MODES`; the validator checks it). Spawning other things (a recipe's supply crate) is fine.
 
 **Ambush** (generator, `src/ops/ambushes.ts`; hostage, sabotage and assassination only): a sensor zone on a floor the player crosses, linked to a one-shot manual trigger with a `25/3` "Contact! Ambush!" message and a squad of `21` spawns 900–1500 px from the zone.
 

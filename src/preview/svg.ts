@@ -4,7 +4,7 @@
 import type { DscMap, Rect } from "../core/types";
 import type { MapAnalysis } from "../map/analyze";
 
-export type MarkerKind = "enemy" | "boss" | "turret" | "ally" | "hostage" | "weapon" | "ammo" | "crate" | "reinforcement" | "bomb";
+export type MarkerKind = "enemy" | "boss" | "turret" | "ally" | "hostage" | "weapon" | "ammo" | "crate" | "reinforcement" | "bomb" | "objective";
 
 export interface Marker {
   x: number;
@@ -24,6 +24,7 @@ const COLORS: Record<MarkerKind, string> = {
   crate: "#ffd24d",
   reinforcement: "#ff4d4d",
   bomb: "#ff6a00",
+  objective: "#00e5ff",
 };
 
 export function renderSvg(
@@ -81,6 +82,13 @@ export function renderSvg(
 
   for (const m of opts.markers ?? []) {
     const r = m.kind === "boss" || m.kind === "hostage" || m.kind === "bomb" ? 7 : 5;
+    if (m.kind === "objective") {
+      // A numbered diamond: a scripted mission's objective, in order.
+      const cx = Number(sx(m.x)), cy = Number(sy(m.y));
+      out.push(`<polygon points="${cx},${cy - 11} ${cx + 11},${cy} ${cx},${cy + 11} ${cx - 11},${cy}" fill="#00e5ff" fill-opacity="0.25" stroke="#00e5ff" stroke-width="2"/>`);
+      if (m.label) out.push(`<text x="${cx}" y="${cy + 4}" fill="#fff" font-size="11" font-weight="bold" text-anchor="middle" font-family="sans-serif">${escapeXml(m.label)}</text>`);
+      continue;
+    }
     if (m.kind === "reinforcement") {
       // Hollow ring: nothing is there at the start, a wave spawns here later.
       out.push(`<circle cx="${sx(m.x)}" cy="${sy(m.y)}" r="9" fill="none" stroke="${COLORS[m.kind]}" stroke-width="2.5" stroke-dasharray="3 2"/>`);

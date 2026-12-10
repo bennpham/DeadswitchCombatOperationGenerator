@@ -17,6 +17,8 @@ export interface Placement {
   /** Distance of the object's centre above the floor surface. */
   offset: number;
   label?: string;
+  /** Made by a hand-added recipe (its main trigger id): it goes when the recipe is removed. */
+  owner?: string;
 }
 
 /** A position a trigger spawns something at (not a map object), for validation and preview. */

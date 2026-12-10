@@ -21,7 +21,7 @@ import { ALPHA_JUGGERNAUT, JUGGERNAUT } from "./catalog/presets";
 import { CATEGORIES, DMRS, GRENADES, LAUNCHERS, LMGS, MELEE, PLAYER_EQUIPMENT, SHOTGUNS, SMGS, isKnownItem } from "./catalog/weapons";
 import { IdGen } from "./core/ids";
 import { Rng } from "./core/rng";
-import type { Loadout, MapObject, Vec2, WeaponRef } from "./core/types";
+import type { GameModeId, Loadout, MapObject, Vec2, WeaponRef } from "./core/types";
 import { type GenerateResult, type GenerateSummary, isValidHealthMult } from "./generate";
 import { yAt } from "./map/analyze";
 import { VIP_MELEE } from "./ops/assassination";
@@ -30,6 +30,9 @@ import { type EnemyRole, ENEMY_SKILL, type UnitContext, enemyBoss, enemyFields, 
 import { describeLoadout } from "./ops/loadout";
 import { type Trigger, isSpawnAction } from "./ops/triggers";
 import { STAGGER_MS } from "./ops/waves";
+import { LINK_KEYS } from "./triggers/catalog";
+import { stepViews } from "./triggers/steps";
+import { type TriggerRefs, type TriggerView, triggerOrigin, triggerRefs, triggerViews } from "./triggers/view";
 
 // --- Choices -------------------------------------------------------------------
 
@@ -213,6 +216,14 @@ export interface GroupView {
 export interface AdvancedView {
   player: Loadout;
   groups: GroupView[];
+  /** Every trigger in plain words (the Triggers section). */
+  triggers: TriggerView[];
+  /** What trigger fields can point at (objects, triggers, variables, objectives). */
+  refs: TriggerRefs;
+  /** The game mode ("mission" once converted to a scripted mission). */
+  mode: GameModeId;
+  /** A scripted mission's objective steps, in order. */
+  steps: { id: string; stage: number; text: string; position?: Vec2 }[];
 }
 
 export function advancedView(result: GenerateResult): AdvancedView {
@@ -246,7 +257,11 @@ export function advancedView(result: GenerateResult): AdvancedView {
     groups.push({ id: `trigger:${t.id}`, title: WAVE_TITLES[kind](n), note: waveNote(kind, t), units });
   }
   if (allies.length) groups.push({ id: "allies", title: "Allies", units: allies });
-  return { player: structuredClone(player.loadout), groups };
+  const steps = stepViews(triggers(result)).map(({ id, stage, text, targetId }) => {
+    const at = targetId ? byId.get(targetId)?.position : undefined;
+    return { id, stage, text, ...(at ? { position: { x: at.x, y: at.y } } : {}) };
+  });
+  return { player: structuredClone(player.loadout), groups, triggers: triggerViews(result), refs: triggerRefs(result), mode: result.envelope.data.gameModeID, steps };
 }
 
 type WaveKind = "ambush" | "hostage" | "bomb" | "vip" | "other";
@@ -271,6 +286,7 @@ function waveNote(kind: WaveKind, t: Trigger): string | undefined {
   if (kind === "ambush") return "Spawns when a player walks into its zone.";
   if (kind === "vip") return t.event.eventId === null ? "Spawns when a player reaches the VIP." : "Spawns when the VIP is first shot.";
   if (kind === "hostage" || kind === "bomb") return "Spawns when the objective is used or reached.";
+  if (t.id.startsWith("recipe_")) return "Added by hand: see Triggers for when it spawns.";
   return undefined;
 }
 
@@ -557,7 +573,7 @@ function factionFor(r: GenerateResult, kind: EnemyFaction["kind"]): EnemyFaction
 }
 
 /** Deterministic randomness for an edit: the seed and how many edits came before. */
-function editContext(r: GenerateResult): UnitContext {
+export function editContext(r: GenerateResult): UnitContext {
   return { rng: new Rng(r.summary.seed).fork(`edit-${r.summary.edits ?? 0}`), difficulty: r.summary.difficulty };
 }
 
@@ -689,6 +705,12 @@ export function recountSummary(result: GenerateResult): GenerateSummary {
   s.ambushes = { zones: triggers(result).filter((t) => waveKind(t.id) === "ambush").length, soldiers: spawned("ambush") };
   s.waveJuggernauts = triggers(result).reduce((n, t) => n + t.actions.filter((a) => isSpawnAction(a) && isHeavyUnit(a.gameEvent)).length, 0);
   s.loadout = describeLoadout(player.loadout);
+  const hand = triggers(result).filter((t) => triggerOrigin(t.id) !== "generated").length;
+  if (hand) s.handTriggers = hand;
+  else delete s.handTriggers;
+  const objectives = stepViews(triggers(result)).map((x) => x.text);
+  if (objectives.length) s.objectives = objectives;
+  else delete s.objectives;
 
   // A hand-made mix of families (soldiers with zombies or chickens) gets its own briefing count,
   // since the faction's names ("militia soldiers") no longer fit every unit.
@@ -748,7 +770,7 @@ function tally(units: Record<string, unknown>[], factionId: string): string {
 
 // --- Helpers -------------------------------------------------------------------
 
-function cloneResult(r: GenerateResult): GenerateResult {
+export function cloneResult(r: GenerateResult): GenerateResult {
   // The map analysis is never changed by an edit, so it is shared.
   return {
     ...r,
@@ -759,12 +781,12 @@ function cloneResult(r: GenerateResult): GenerateResult {
   };
 }
 
-function finish(r: GenerateResult): GenerateResult {
+export function finish(r: GenerateResult): GenerateResult {
   r.summary = { ...recountSummary(r), edits: (r.summary.edits ?? 0) + 1 };
   return r;
 }
 
-function triggers(r: GenerateResult): Trigger[] {
+export function triggers(r: GenerateResult): Trigger[] {
   return (r.envelope.data.map.triggers ?? []) as Trigger[];
 }
 
@@ -787,22 +809,22 @@ function locate(r: GenerateResult, ref: UnitRef): Record<string, unknown> & { po
 }
 
 /** Remove a trigger and everything that links to it (its sensor zone, an objective's link). */
-function dropTrigger(r: GenerateResult, id: string): void {
+export function dropTrigger(r: GenerateResult, id: string): void {
   const map = r.envelope.data.map;
   map.triggers = triggers(r).filter((t) => t.id !== id);
   map.objects = map.objects.filter((o) => !(o.isSensor === true && o.playerCollideTriggerId === id));
   for (const o of map.objects) {
-    for (const key of ["interactTriggerId", "playerCollideTriggerId"]) if (o[key] === id) delete o[key];
+    for (const key of LINK_KEYS) if (o[key] === id) delete o[key];
   }
 }
 
 /** Keep only the spawn points a trigger still spawns at (the preview draws them). */
-function pruneSpawnPoints(r: GenerateResult): void {
+export function pruneSpawnPoints(r: GenerateResult): void {
   const used = triggers(r).flatMap((t) => t.actions.filter(isSpawnAction).map((a) => (a.gameEvent as unknown as MapObject).position));
   r.spawnPoints = r.spawnPoints.filter((sp) => used.some((u) => samePoint(u, sp)));
 }
 
-function samePoint(a: Vec2 | undefined, b: Vec2 | undefined): boolean {
+export function samePoint(a: Vec2 | undefined, b: Vec2 | undefined): boolean {
   return !!a && !!b && a.x === b.x && a.y === b.y;
 }
 

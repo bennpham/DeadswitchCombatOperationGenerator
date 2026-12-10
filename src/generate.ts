@@ -22,9 +22,17 @@ import { operationName } from "./ops/naming";
 import { type PickupSummary, buildPickups } from "./ops/pickups";
 import type { ReinforcementMode } from "./ops/reinforcements";
 import { type Trigger, isSpawnAction } from "./ops/triggers";
+import { convertToMission } from "./triggers/mission";
 
 export const MISSIONS = ["elimination", "hostage", "assassination", "sabotage"] as const;
 export type Mission = (typeof MISSIONS)[number];
+/**
+ * The editor's scripted Mission mode, picked by name only (Random never picks it): the op is
+ * generated as an elimination, then converted (src/triggers/mission.ts) to start with a win when
+ * every enemy is dead. The user builds its objectives in the app's Triggers section.
+ */
+export const SCRIPTED = "mission";
+export type MissionChoice = Mission | typeof SCRIPTED | "random";
 
 const GAME_MODE: Record<Mission, GameModeId> = {
   elimination: "op_elimination",
@@ -61,7 +69,7 @@ export interface GenerateParams {
   seed: number;
   difficulty: Difficulty;
   /** Mission type, or "random" (default "elimination"). */
-  mission?: Mission | "random";
+  mission?: MissionChoice;
   /** Hostage rescue: how many hostages (default by difficulty). */
   hostages?: number;
   /** Sabotage: how many bomb targets (default by difficulty). */
@@ -139,6 +147,12 @@ export interface GenerateSummary {
    * kind, for the briefing, since the faction's own names no longer fit them all.
    */
   mix?: { enemies: string; waves: string };
+  /** Triggers added by hand (recipes and custom ones, src/triggers). Absent = none. */
+  handTriggers?: number;
+  /** Converted by hand to a scripted `mission` (src/triggers/mission.ts): the mode it was rolled as. */
+  scriptedFrom?: GameModeId;
+  /** A scripted mission's objective texts, in order. Absent = none. */
+  objectives?: string[];
 }
 
 export interface GenerateResult {
@@ -151,6 +165,14 @@ export interface GenerateResult {
 }
 
 export function generateOperation(params: GenerateParams): GenerateResult {
+  if (params.mission !== SCRIPTED) return generateBuiltIn(params as GenerateParams & { mission?: Mission | "random" });
+  // Not a hand edit: the op starts as a scripted mission.
+  const r = convertToMission(generateBuiltIn({ ...params, mission: "elimination" }));
+  delete r.summary.edits;
+  return r;
+}
+
+function generateBuiltIn(params: GenerateParams & { mission?: Mission | "random" }): GenerateResult {
   const root = new Rng(params.seed);
   const map = structuredClone(params.map);
   const ids = new IdGen(root.fork("ids"), map.objects.map((o) => o.id));
