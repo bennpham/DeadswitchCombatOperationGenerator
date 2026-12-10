@@ -250,7 +250,7 @@ function triggerCard(t: TriggerView, picked: Vec2 | null, h: AdvancedHandlers): 
     e.stopPropagation();
     h.removeTrigger(t.id, `Removed trigger ${t.id}`);
   });
-  const flags = [t.once ? "once" : "every time", t.disabled ? "disabled" : ""].filter(Boolean).join(", ");
+  const flags = [t.once ? "once" : "repeat", t.disabled ? "disabled" : ""].filter(Boolean).join(", ");
   card.append(
     el(
       "summary",
@@ -306,7 +306,7 @@ function triggerEditor(t: TriggerView, h: AdvancedHandlers): HTMLElement {
   );
 
   const once = select([{ label: "Runs", ids: [{ id: "once", label: "Once" }, { id: "always", label: "Repeat" }] }], t.once ? "once" : "always", {}, (v) =>
-    h.editTrigger(t.id, { once: v === "once" }, `${t.id} now runs ${v === "once" ? "once" : "every time it fires"}`),
+    h.editTrigger(t.id, { once: v === "once" }, `${t.id} now runs ${v === "once" ? "once" : "on repeat"}`),
   );
   const off = el("input", { type: "checkbox" }) as HTMLInputElement;
   off.checked = t.disabled;
